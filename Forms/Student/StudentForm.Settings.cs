@@ -71,15 +71,42 @@ public partial class StudentForm
     private void ChangePassword(object? sender, EventArgs e)
     {
         if (loggedUser == null) return;
+        string current = txtCurrentPassword.Text;
         string password = txtNewPassword.Text;
-        if (password.Length < 6 || password != txtConfirmNewPassword.Text || password == txtCurrentPassword.Text)
-        { MessageBox.Show("Use a new password of at least 6 characters and matching confirmation."); return; }
+        string confirm = txtConfirmNewPassword.Text;
+
+        try
+        {
+            ValidationUtil.ValidatePassword(current, "Current password", isNew: false);
+            ValidationUtil.ValidatePassword(password, "New password", isNew: true);
+            ValidationUtil.ValidatePassword(confirm, "Confirm password", isNew: false);
+        }
+        catch (ValidationException ex)
+        {
+            MessageBox.Show(ex.Message, "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (password == current)
+        {
+            MessageBox.Show("Choose a new password different from your current password.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            txtNewPassword.Focus();
+            return;
+        }
+
+        if (password != confirm)
+        {
+            MessageBox.Show("New password and confirm password do not match.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            txtConfirmNewPassword.Focus();
+            return;
+        }
+
         try
         {
             using var conn = Connection.GetConnection();
             using var cmd = new MySqlCommand("UPDATE users SET user_password = @new, must_change_password = 0 WHERE user_id = @id AND BINARY user_password = BINARY @current", conn);
             cmd.Parameters.AddWithValue("@new", password);
-            cmd.Parameters.AddWithValue("@current", txtCurrentPassword.Text);
+            cmd.Parameters.AddWithValue("@current", current);
             cmd.Parameters.AddWithValue("@id", loggedUser.UserId);
             if (cmd.ExecuteNonQuery() != 1) { MessageBox.Show("Current password is incorrect."); return; }
             loggedUser.UserPassword = password;

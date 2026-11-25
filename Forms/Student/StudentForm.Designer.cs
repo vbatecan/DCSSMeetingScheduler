@@ -40,6 +40,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             meeting_date = new DataGridViewTextBoxColumn();
             start_time = new DataGridViewTextBoxColumn();
             end_time = new DataGridViewTextBoxColumn();
+            purpose = new DataGridViewTextBoxColumn();
             status = new DataGridViewTextBoxColumn();
             faculty_remarks = new DataGridViewTextBoxColumn();
             label3 = new Label();
@@ -257,7 +258,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             dgvMyRequests.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             dgvMyRequests.BackgroundColor = Color.White;
             dgvMyRequests.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvMyRequests.Columns.AddRange(new DataGridViewColumn[] { request_id, faculty_name, meeting_date, start_time, end_time, status, faculty_remarks });
+            dgvMyRequests.Columns.AddRange(new DataGridViewColumn[] { request_id, faculty_name, meeting_date, start_time, end_time, purpose, status, faculty_remarks });
             dgvMyRequests.Location = new Point(3, 52);
             dgvMyRequests.Name = "dgvMyRequests";
             dgvMyRequests.ReadOnly = true;
@@ -302,6 +303,13 @@ namespace DCSSMeetingScheduler.Forms.Student
             end_time.MinimumWidth = 8;
             end_time.Name = "end_time";
             end_time.ReadOnly = true;
+            // 
+            // purpose
+            // 
+            purpose.HeaderText = "Purpose";
+            purpose.MinimumWidth = 8;
+            purpose.Name = "purpose";
+            purpose.ReadOnly = true;
             // 
             // status
             // 
@@ -1039,16 +1047,20 @@ namespace DCSSMeetingScheduler.Forms.Student
             // txtConfirmNewPassword
             // 
             txtConfirmNewPassword.Location = new Point(222, 147);
+            txtConfirmNewPassword.MaxLength = 64;
             txtConfirmNewPassword.Name = "txtConfirmNewPassword";
             txtConfirmNewPassword.Size = new Size(617, 23);
             txtConfirmNewPassword.TabIndex = 14;
+            txtConfirmNewPassword.UseSystemPasswordChar = true;
             // 
             // txtNewPassword
             // 
             txtNewPassword.Location = new Point(222, 110);
+            txtNewPassword.MaxLength = 64;
             txtNewPassword.Name = "txtNewPassword";
             txtNewPassword.Size = new Size(617, 23);
             txtNewPassword.TabIndex = 13;
+            txtNewPassword.UseSystemPasswordChar = true;
             // 
             // label14
             // 
@@ -1073,9 +1085,11 @@ namespace DCSSMeetingScheduler.Forms.Student
             // txtCurrentPassword
             // 
             txtCurrentPassword.Location = new Point(222, 73);
+            txtCurrentPassword.MaxLength = 64;
             txtCurrentPassword.Name = "txtCurrentPassword";
             txtCurrentPassword.Size = new Size(617, 23);
             txtCurrentPassword.TabIndex = 10;
+            txtCurrentPassword.UseSystemPasswordChar = true;
             // 
             // label12
             // 
@@ -1432,6 +1446,7 @@ namespace DCSSMeetingScheduler.Forms.Student
         private DataGridViewTextBoxColumn meeting_date;
         private DataGridViewTextBoxColumn start_time;
         private DataGridViewTextBoxColumn end_time;
+        private DataGridViewTextBoxColumn purpose;
         private DataGridViewTextBoxColumn status;
         private DataGridViewTextBoxColumn faculty_remarks;
         private Label label3;
