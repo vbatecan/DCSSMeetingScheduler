@@ -647,15 +647,23 @@ namespace DCSSMeetingScheduler.Faculty
 
             try
             {
+                string expectedStatus = status == "Completed" ? "Approved" : "Pending";
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
-                    string query = "UPDATE appointments SET status = @status, is_student_notified = 0 WHERE appointment_id = @id AND faculty_id = @facultyId";
+                    string query = "UPDATE appointments SET status = @status, is_student_notified = 0 WHERE appointment_id = @id AND faculty_id = @facultyId AND status = @expectedStatus";
                     using (MySqlCommand cmd = new MySqlCommand(query, conn))
                     {
                         cmd.Parameters.AddWithValue("@status", status);
                         cmd.Parameters.AddWithValue("@id", appointmentId);
                         cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
-                        cmd.ExecuteNonQuery();
+                        cmd.Parameters.AddWithValue("@expectedStatus", expectedStatus);
+                        if (cmd.ExecuteNonQuery() != 1)
+                        {
+                            MessageBox.Show("This request has changed or is no longer available. Refresh the list before trying again.", "Request Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            LoadRequests();
+                            LoadHomePage();
+                            return;
+                        }
                     }
                 }
 
