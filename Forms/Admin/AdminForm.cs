@@ -290,37 +290,63 @@ namespace DCSSMeetingScheduler.Admin {
                 return;
 
             string email = Convert.ToString(dgvUsers.SelectedRows[0].Cells["ue_email"].Value) ?? "";
-            DialogResult confirmResult = MessageBox.Show($"Delete the account for {email}? This permanently removes the account and any saved availability.", "Delete account", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-            if (confirmResult == DialogResult.Yes)
+            string warning = $"Permanently delete {email}, their consultation hours, and all meeting requests and appointments involving them? This cannot be undone.";
+            if (MessageBox.Show(this, warning, "Delete account", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            bool deleted;
+            try
             {
-                try
-                {
-                    using (MySqlConnection conn = Connection.GetConnection())
-                    {
-                        string query = "DELETE FROM users WHERE user_id = @id";
-                        using (MySqlCommand cmd = new MySqlCommand(query, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@id", userId);
-                            if (cmd.ExecuteNonQuery() == 0)
-                            {
-                                MessageBox.Show("This account was already removed. Check the refreshed list.", "Account unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                                LoadUsers();
-                                return;
-                            }
-                        }
-                    }
-                    MessageBox.Show("User deleted successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    LoadUsers();
-                }
-                catch (MySqlException ex) when (ex.Number == 1451)
-                {
-                    MessageBox.Show("This account has linked records. To block access, edit the account and clear the Active Account checkbox.", "Account in use", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                catch (Exception)
-                {
-                    MessageBox.Show("We couldn't confirm the deletion. Check your connection and refresh the list before trying again.", "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
+                using var conn = Connection.GetConnection();
+                deleted = DeleteUserAndSchedule(conn, userId);
             }
+            catch (MySqlException ex) when (ex.Number == 1451)
+            {
+                MessageBox.Show(this, "Another record still links to this account. The deletion was rolled back. Ask your database administrator to check the linked record.",
+                    "Account could not be deleted", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            catch (MySqlException)
+            {
+                MessageBox.Show(this, "We couldn't confirm the deletion. Check your connection and refresh the list before trying again.",
+                    "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string message = deleted ? "The account and its schedule records were deleted." : "This account was already deleted.";
+            MessageBox.Show(this, message, "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (signedInUser?.UserId == userId)
+            {
+                DialogResult = DialogResult.Retry;
+                Close();
+                return;
+            }
+            LoadUsers();
+        }
+
+        private static bool DeleteUserAndSchedule(MySqlConnection conn, int userId)
+        {
+            using var transaction = conn.BeginTransaction();
+            // Lock the account so a new meeting cannot be added while its schedule is being removed.
+            using var lockAccount = new MySqlCommand("SELECT user_id FROM users WHERE user_id = @id FOR UPDATE", conn, transaction);
+            lockAccount.Parameters.AddWithValue("@id", userId);
+            if (lockAccount.ExecuteScalar() == null)
+                return false;
+
+            using var appointments = new MySqlCommand("DELETE FROM appointments WHERE student_id = @id OR faculty_id = @id", conn, transaction);
+            appointments.Parameters.AddWithValue("@id", userId);
+            appointments.ExecuteNonQuery();
+
+            using var availability = new MySqlCommand("DELETE FROM faculty_availability WHERE faculty_id = @id", conn, transaction);
+            availability.Parameters.AddWithValue("@id", userId);
+            availability.ExecuteNonQuery();
+
+            using var account = new MySqlCommand("DELETE FROM users WHERE user_id = @id", conn, transaction);
+            account.Parameters.AddWithValue("@id", userId);
+            account.ExecuteNonQuery();
+            transaction.Commit();
+            return true;
         }
 
         private bool TryGetSelectedUser(string action, out int userId)
