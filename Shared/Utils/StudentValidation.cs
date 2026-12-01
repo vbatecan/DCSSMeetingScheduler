@@ -2,10 +2,28 @@ namespace DCSSMeetingScheduler.Shared;
 
 internal static class StudentValidation
 {
+    internal const int BookingWindowDays = 30;
+    internal const int StartOffsetMinutes = 1;
+
+    internal static double FirstBookableMinute(TimeSpan openingTime)
+    {
+        // The time picker accepts whole minutes, including for older schedules saved with seconds.
+        return Math.Ceiling(openingTime.TotalMinutes) + StartOffsetMinutes;
+    }
+
+    internal static DateTime NextConsultationStart(DayOfWeek day, TimeSpan openingTime, DateTime now)
+    {
+        int daysAhead = ((int)day - (int)now.DayOfWeek + 7) % 7;
+        DateTime start = now.Date.AddDays(daysAhead).AddMinutes(FirstBookableMinute(openingTime));
+        return start > now ? start : start.AddDays(7);
+    }
+
     internal static void ValidateStart(DateTime start, DateTime now)
     {
         if (start <= now)
             throw new ValidationException("Choose a meeting date and start time in the future.");
+        if (start.Date > now.Date.AddDays(BookingWindowDays))
+            throw new ValidationException($"Choose a meeting date within the next {BookingWindowDays} days.");
     }
 
     internal static void ValidateEnd(DateTime start, DateTime end)

@@ -25,7 +25,7 @@ namespace DCSSMeetingScheduler.Forms.Student
                 return;
             }
 
-            dtpMeetingDate.MinDate = DateTime.Today;
+            UpdateBookingDates();
             dtpMeetingDate.Value = DateTime.Today;
             dtpStartTime.Value = DateTime.Today.AddHours(9);
             dtpEndTime.Value = DateTime.Today.AddHours(10);
@@ -307,6 +307,9 @@ namespace DCSSMeetingScheduler.Forms.Student
                             while (reader.Read()) {
                                 DateTime startTime = DateTime.Today.Add(reader.GetTimeSpan("start_time"));
                                 DateTime endTime = DateTime.Today.Add(reader.GetTimeSpan("end_time"));
+                                double firstBookableMinute = StudentValidation.FirstBookableMinute(startTime.TimeOfDay);
+                                if (firstBookableMinute >= Math.Floor(endTime.TimeOfDay.TotalMinutes))
+                                    continue;
                                 string location = "";
                                 int locationOrdinal = reader.GetOrdinal("location");
                                 if (!reader.IsDBNull(locationOrdinal)) {
@@ -315,8 +318,8 @@ namespace DCSSMeetingScheduler.Forms.Student
 
                                 dgvFacultyHours.Rows.Add(
                                     reader.GetString("days"),
-                                    startTime.ToString("hh:mm tt"),
-                                    endTime.ToString("hh:mm tt"),
+                                    startTime,
+                                    endTime,
                                     location
                                 );
                             }
@@ -329,53 +332,27 @@ namespace DCSSMeetingScheduler.Forms.Student
             }
         }
 
-        private void dgvFacultyHours_CellClick(object? sender, DataGridViewCellEventArgs e) {
-            if (e.RowIndex < 0 || e.RowIndex >= dgvFacultyHours.Rows.Count) {
+        private void UpdateBookingDates() {
+            DateTime today = DateTime.Today;
+            dtpMeetingDate.MaxDate = today.AddDays(StudentValidation.BookingWindowDays);
+            dtpMeetingDate.MinDate = today;
+        }
+
+        private void ApplyConsultationHours(object? sender, DataGridViewCellEventArgs e) {
+            if (e.RowIndex < 0 || e.RowIndex >= dgvFacultyHours.Rows.Count)
                 return;
-            }
 
-            DataGridViewRow selectedRow = dgvFacultyHours.Rows[e.RowIndex];
-            if (selectedRow == null) {
+            DataGridViewRow row = dgvFacultyHours.Rows[e.RowIndex];
+            if (!Enum.TryParse(row.Cells["colDay"].Value as string, out DayOfWeek day)
+                || row.Cells["colStartTime"].Value is not DateTime opening
+                || row.Cells["colEndTime"].Value is not DateTime closing)
                 return;
-            }
 
-            DataGridViewCell? dayCell = selectedRow.Cells["colDay"];
-            string dayName = dayCell != null && dayCell.Value != null ? dayCell.Value.ToString()! : "";
-
-            DataGridViewCell? startCell = selectedRow.Cells["colStartTime"];
-            string startTimeText = startCell != null && startCell.Value != null ? startCell.Value.ToString()! : "";
-
-            DataGridViewCell? endCell = selectedRow.Cells["colEndTime"];
-            string endTimeText = endCell != null && endCell.Value != null ? endCell.Value.ToString()! : "";
-
-            DateTime parsedStartTime;
-            if (DateTime.TryParse(startTimeText, out parsedStartTime)) {
-                dtpStartTime.Value = parsedStartTime;
-            }
-
-            DateTime parsedEndTime;
-            if (DateTime.TryParse(endTimeText, out parsedEndTime)) {
-                dtpEndTime.Value = parsedEndTime;
-            }
-
-            if (!string.IsNullOrEmpty(dayName)) {
-                DateTime nextDate = DateTime.Today;
-                for (int i = 0; i < 7; i++) {
-                    DateTime checkDate = DateTime.Today.AddDays(i);
-                    if (checkDate.DayOfWeek.ToString().Equals(dayName, StringComparison.OrdinalIgnoreCase)) {
-                        if (i == 0 && parsedStartTime.TimeOfDay <= DateTime.Now.TimeOfDay) {
-                            nextDate = DateTime.Today.AddDays(7);
-                        } else {
-                            nextDate = checkDate;
-                        }
-                        break;
-                    }
-                }
-
-                if (nextDate >= dtpMeetingDate.MinDate) {
-                    dtpMeetingDate.Value = nextDate;
-                }
-            }
+            UpdateBookingDates();
+            DateTime start = StudentValidation.NextConsultationStart(day, opening.TimeOfDay, DateTime.Now);
+            dtpMeetingDate.Value = start.Date;
+            dtpStartTime.Value = start;
+            dtpEndTime.Value = start.Date.Add(closing.TimeOfDay);
         }
 
         private void btnSubmitRequest_Click(object sender, EventArgs e) {
@@ -444,15 +421,15 @@ namespace DCSSMeetingScheduler.Forms.Student
                             }
                         }
 
-                        string availabilityQuery = "SELECT COUNT(*) FROM faculty_availability f INNER JOIN users u ON u.user_id = f.faculty_id WHERE f.faculty_id = @FacultyId AND u.role = 'Faculty' AND u.is_active = 1 AND f.days = @Day AND f.start_time <= @StartTime AND f.end_time >= @EndTime";
+                        string availabilityQuery = "SELECT COUNT(*) FROM faculty_availability f INNER JOIN users u ON u.user_id = f.faculty_id WHERE f.faculty_id = @FacultyId AND u.role = 'Faculty' AND u.is_active = 1 AND f.days = @Day AND f.start_time <= @LatestOpening AND f.end_time >= @EndTime";
                         using (MySqlCommand cmd = new MySqlCommand(availabilityQuery, conn, transaction)) {
                             cmd.Parameters.AddWithValue("@FacultyId", facultyId);
                             cmd.Parameters.AddWithValue("@Day", meetingDate.DayOfWeek.ToString());
-                            cmd.Parameters.AddWithValue("@StartTime", meetingStart.TimeOfDay);
+                            cmd.Parameters.AddWithValue("@LatestOpening", meetingStart.TimeOfDay - TimeSpan.FromMinutes(StudentValidation.StartOffsetMinutes));
                             cmd.Parameters.AddWithValue("@EndTime", meetingEnd.TimeOfDay);
                             if (Convert.ToInt64(cmd.ExecuteScalar()) == 0) {
                                 transaction.Rollback();
-                                MessageBox.Show("Choose a meeting entirely within the faculty member's available hours for that day.", "Unavailable Time", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                MessageBox.Show("Choose a consultation day from the list. Start at least one minute after the posted start time and finish by the posted end time.", "Unavailable time", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 return;
                             }
                         }

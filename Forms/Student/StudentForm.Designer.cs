@@ -683,7 +683,6 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             dtpMeetingDate.Format = DateTimePickerFormat.Short;
             dtpMeetingDate.Location = new Point(13, 361);
-            dtpMeetingDate.MinDate = new DateTime(2026, 10, 20, 0, 0, 0, 0);
             dtpMeetingDate.Name = "dtpMeetingDate";
             dtpMeetingDate.Size = new Size(200, 25);
             dtpMeetingDate.TabIndex = 7;
@@ -714,7 +713,8 @@ namespace DCSSMeetingScheduler.Forms.Student
             dgvFacultyHours.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             dgvFacultyHours.Size = new Size(1243, 183);
             dgvFacultyHours.TabIndex = 5;
-            dgvFacultyHours.CellClick += dgvFacultyHours_CellClick;
+            dgvFacultyHours.CellClick += ApplyConsultationHours;
+            dgvFacultyHours.RowEnter += ApplyConsultationHours;
             // 
             // colDay
             // 
@@ -726,6 +726,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // colStartTime
             // 
             colStartTime.HeaderText = "Start Time";
+            colStartTime.DefaultCellStyle.Format = "hh:mm tt";
             colStartTime.MinimumWidth = 8;
             colStartTime.Name = "colStartTime";
             colStartTime.ReadOnly = true;
@@ -733,6 +734,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // colEndTime
             // 
             colEndTime.HeaderText = "End Time";
+            colEndTime.DefaultCellStyle.Format = "hh:mm tt";
             colEndTime.MinimumWidth = 8;
             colEndTime.Name = "colEndTime";
             colEndTime.ReadOnly = true;
