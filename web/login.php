@@ -27,9 +27,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new ValidationException('Invalid email or password. Please try again.');
         }
         if (!$user['is_active']) {
+            if ($user['role'] === 'Faculty') {
+                throw new ValidationException('Your faculty account needs administrator approval before you can sign in.');
+            }
             throw new ValidationException('Your account is currently disabled. Please contact the administrator.');
         }
-        if ($user['email_verified_at'] === null) {
+        if ($user['role'] === 'Student' && $user['email_verified_at'] === null) {
             $_SESSION['verification_email'] = $email;
             Flash::set('warning', 'Verify your UE email before logging in. Enter the code from your email or request a new one.');
             header('Location: verify-email.php', true, 303);

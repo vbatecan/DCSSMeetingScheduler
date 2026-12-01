@@ -8,9 +8,6 @@ namespace DCSSMeetingScheduler.Shared
 {
     public static class EmailVerificationUtil
     {
-        private static DateTime _nextSendAllowedUtc = DateTime.MinValue;
-        private static readonly object _cooldownLock = new();
-
         public static void EnsureSchema(MySqlConnection conn)
         {
             var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -52,15 +49,6 @@ namespace DCSSMeetingScheduler.Shared
         {
             string email = ValidationUtil.ValidateEmail(rawEmail);
 
-            lock (_cooldownLock)
-            {
-                if (_nextSendAllowedUtc > DateTime.UtcNow)
-                {
-                    throw new ValidationException("Please wait one minute before requesting another code.");
-                }
-                _nextSendAllowedUtc = DateTime.UtcNow.AddSeconds(60);
-            }
-
             string code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString("D6");
             string codeHash = HashCode(code);
 
@@ -76,7 +64,7 @@ namespace DCSSMeetingScheduler.Shared
                     DateTime? sentAt = null;
 
                     using (var cmd = new MySqlCommand(
-                        "SELECT user_id, is_active, email_verified_at, verification_sent_at, NOW() AS db_now FROM users WHERE ue_email = @email FOR UPDATE",
+                        "SELECT user_id, role, is_active, email_verified_at, verification_sent_at, NOW() AS db_now FROM users WHERE ue_email = @email FOR UPDATE",
                         conn, tx))
                     {
                         cmd.Parameters.AddWithValue("@email", email);
@@ -96,7 +84,7 @@ namespace DCSSMeetingScheduler.Shared
                         }
                         DateTime dbNow = reader.GetDateTime("db_now");
 
-                        if (!isActive)
+                        if (!isActive || reader.GetString("role") != "Student")
                         {
                             throw new ValidationException("Unable to send a code for this account. Check the email address or contact the administrator.");
                         }
@@ -142,7 +130,7 @@ namespace DCSSMeetingScheduler.Shared
             try
             {
                 int userId;
-                bool isActive;
+                bool canVerify;
                 bool alreadyVerified;
                 string? storedHash = null;
                 DateTime? expiresAt = null;
@@ -150,7 +138,7 @@ namespace DCSSMeetingScheduler.Shared
                 DateTime dbNow;
 
                 using (var cmd = new MySqlCommand(
-                    "SELECT user_id, is_active, email_verified_at, verification_code_hash, verification_expires_at, verification_attempts, NOW() AS db_now FROM users WHERE ue_email = @email FOR UPDATE",
+                    "SELECT user_id, role, is_active, email_verified_at, verification_code_hash, verification_expires_at, verification_attempts, NOW() AS db_now FROM users WHERE ue_email = @email FOR UPDATE",
                     conn, tx))
                 {
                     cmd.Parameters.AddWithValue("@email", email);
@@ -161,7 +149,7 @@ namespace DCSSMeetingScheduler.Shared
                     }
 
                     userId = reader.GetInt32("user_id");
-                    isActive = reader.GetBoolean("is_active");
+                    canVerify = reader.GetBoolean("is_active") && reader.GetString("role") == "Student";
                     alreadyVerified = !reader.IsDBNull(reader.GetOrdinal("email_verified_at"));
                     int hashOrdinal = reader.GetOrdinal("verification_code_hash");
                     if (!reader.IsDBNull(hashOrdinal))
@@ -177,7 +165,7 @@ namespace DCSSMeetingScheduler.Shared
                     dbNow = reader.GetDateTime("db_now");
                 }
 
-                if (!isActive)
+                if (!canVerify)
                 {
                     throw new ValidationException("This verification request is unavailable. Check the email address or contact the administrator.");
                 }

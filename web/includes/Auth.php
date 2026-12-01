@@ -59,7 +59,7 @@ class Auth {
             header('Location: login.php');
             exit;
         }
-        if ($user['email_verified_at'] === null) {
+        if ($user['role'] === 'Student' && $user['email_verified_at'] === null) {
             unset($_SESSION['user']);
             $_SESSION['verification_email'] = $user['ue_email'];
             Flash::set('warning', 'Please verify your UE email before accessing the portal.');

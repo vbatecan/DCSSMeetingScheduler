@@ -15,7 +15,7 @@ final class EmailVerification {
             $stmt = $db->prepare('SELECT * FROM users WHERE ue_email = ? FOR UPDATE');
             $stmt->execute([$email]);
             $user = $stmt->fetch();
-            if (!$user || !$user['is_active']) {
+            if (!$user || !$user['is_active'] || $user['role'] !== 'Student') {
                 throw new ValidationException('Unable to send a code for this account. Check the email address or contact the administrator.');
             }
             if ($user['email_verified_at'] !== null) {
@@ -43,7 +43,7 @@ final class EmailVerification {
             $stmt = $db->prepare('SELECT * FROM users WHERE ue_email = ? FOR UPDATE');
             $stmt->execute([$email]);
             $user = $stmt->fetch();
-            if (!$user || !$user['is_active']) {
+            if (!$user || !$user['is_active'] || $user['role'] !== 'Student') {
                 throw new ValidationException('This verification request is unavailable. Check the email address or contact the administrator.');
             }
             if ($user['email_verified_at'] !== null) {

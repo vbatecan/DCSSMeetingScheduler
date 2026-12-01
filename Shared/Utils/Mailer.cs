@@ -13,12 +13,7 @@ namespace DCSSMeetingScheduler.Shared
     {
         private static (string Username, string AppPassword) GetMailConfig()
         {
-            string? envUser = Environment.GetEnvironmentVariable("GMAIL_SMTP_USERNAME");
-            string? envPass = Environment.GetEnvironmentVariable("GMAIL_SMTP_APP_PASSWORD");
-            string username = string.IsNullOrWhiteSpace(envUser) ? "nytriee@gmail.com" : envUser.Trim();
-            string password = string.IsNullOrWhiteSpace(envPass) ? "zpcbqytbezazspgg" : envPass;
-            password = string.Concat(password.Where(character => !char.IsWhiteSpace(character)));
-            return (username, password);
+            return ("llTheBlankll@gmail.com", "drhbkefjhakkyrry");
         }
 
         public static void SendVerification(string recipient, string code)

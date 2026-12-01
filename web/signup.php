@@ -29,6 +29,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $db->prepare('INSERT INTO users (ue_email, user_password, first_name, last_name, role, id_number, program_or_dept, is_active, must_change_password, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)');
         $stmt->execute([$email, $password, $firstName, $lastName, $role, $idNumber, $program, $role === 'Faculty' ? 0 : 1]);
         unset($_SESSION['old_input']);
+        if ($role === 'Faculty') {
+            unset($_SESSION['verification_email']);
+            Flash::set('success', 'Registration submitted. You can sign in once an administrator approves your faculty account.');
+            header('Location: login.php', true, 303);
+            exit;
+        }
         $_SESSION['verification_email'] = $email;
         try {
             EmailVerification::send($db, $email);
@@ -58,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="auth-header">
             <h1 class="auth-title">Create an Account</h1>
             <p class="auth-subtitle">Register for the DCSS Consultation Portal</p>
-            <p class="form-hint">We will email you a verification code before you can log in.</p>
+            <p class="form-hint">Students verify their UE email with a code. Faculty accounts require administrator approval.</p>
         </div>
 
         <?php if (!empty($error)): ?>

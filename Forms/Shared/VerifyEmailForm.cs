@@ -16,6 +16,7 @@ namespace DCSSMeetingScheduler
             if (!string.IsNullOrWhiteSpace(email))
             {
                 txtEmail.Text = email.Trim().ToLowerInvariant();
+                txtEmail.ReadOnly = true;
             }
 
             if (!string.IsNullOrWhiteSpace(initialNotice))
@@ -59,7 +60,7 @@ namespace DCSSMeetingScheduler
             {
                 EmailVerificationUtil.Verify(email, txtCode.Text);
                 VerifiedEmail = email;
-                MessageBox.Show(this, "Your email has been verified! You can now log in.", "Email Verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Your UE email address is verified.", "Email verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
                 Close();
             }

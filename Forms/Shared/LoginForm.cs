@@ -47,14 +47,17 @@ namespace DCSSMeetingScheduler
             }
 
             User? user;
+            bool needsVerification;
             try
             {
                 using var conn = Connection.GetConnection();
+                EmailVerificationUtil.EnsureSchema(conn);
                 using var cmd = new MySqlCommand("SELECT * FROM users WHERE ue_email = @email AND user_password = @password", conn);
                 cmd.Parameters.AddWithValue("@email", email);
                 cmd.Parameters.AddWithValue("@password", txtPassword.Text);
                 using var reader = cmd.ExecuteReader(CommandBehavior.SingleRow);
                 user = reader.Read() ? User.FromReader(reader) : null;
+                needsVerification = user?.Role == UserRole.Student && reader.IsDBNull(reader.GetOrdinal("email_verified_at"));
             }
             catch (MySqlException)
             {
@@ -68,6 +71,14 @@ namespace DCSSMeetingScheduler
                 MessageBox.Show(this, "Invalid email or password. Please try again.", "Login Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 txtPassword.SelectAll();
                 txtPassword.Focus();
+                return;
+            }
+
+            if (needsVerification && user.IsActive)
+            {
+                using var verification = new VerifyEmailForm(email, "Enter the code from your UE email, or select Resend Code to get a new one.");
+                if (verification.ShowDialog(this) == DialogResult.OK)
+                    lblErrorMessage.Text = "Email verified. Select Login to continue.";
                 return;
             }
 

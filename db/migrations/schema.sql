@@ -16,6 +16,11 @@ id_number VARCHAR(20) NULL,
 program_or_dept VARCHAR(50) NULL,
 is_active BOOLEAN NOT NULL DEFAULT 1,
 must_change_password BOOLEAN NOT NULL DEFAULT 1,
+email_verified_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+verification_code_hash CHAR(64) NULL,
+verification_expires_at DATETIME NULL,
+verification_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+verification_sent_at DATETIME NULL,
 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
