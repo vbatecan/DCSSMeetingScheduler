@@ -54,6 +54,7 @@ namespace DCSSMeetingScheduler.Admin {
             btnUpdate = new Button();
             btnSave = new Button();
             btnSearch = new Button();
+            btnRefreshUsers = new Button();
             txtSearchName = new TextBox();
             label2 = new Label();
             dgvUsers = new DataGridView();
@@ -379,6 +380,18 @@ namespace DCSSMeetingScheduler.Admin {
             tabUsers.Controls.Add(btnUpdate);
             tabUsers.Controls.Add(btnSave);
             tabUsers.Controls.Add(btnSearch);
+            tabUsers.Controls.Add(btnRefreshUsers);
+            btnRefreshUsers.BackColor = Color.CornflowerBlue;
+            btnRefreshUsers.FlatStyle = FlatStyle.Flat;
+            btnRefreshUsers.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnRefreshUsers.ForeColor = Color.White;
+            btnRefreshUsers.Location = new Point(736, 2);
+            btnRefreshUsers.Name = "btnRefreshUsers";
+            btnRefreshUsers.Size = new Size(106, 32);
+            btnRefreshUsers.TabIndex = 8;
+            btnRefreshUsers.Text = "Refresh";
+            btnRefreshUsers.UseVisualStyleBackColor = false;
+            btnRefreshUsers.Click += btnSearch_Click;
             tabUsers.Controls.Add(txtSearchName);
             tabUsers.Controls.Add(label2);
             tabUsers.Controls.Add(dgvUsers);
@@ -436,7 +449,7 @@ namespace DCSSMeetingScheduler.Admin {
             btnSearch.FlatStyle = FlatStyle.Flat;
             btnSearch.Font = new Font("Microsoft Sans Serif", 10.25F);
             btnSearch.ForeColor = SystemColors.Control;
-            btnSearch.Location = new Point(660, 2);
+            btnSearch.Location = new Point(610, 2);
             btnSearch.Name = "btnSearch";
             btnSearch.Size = new Size(120, 32);
             btnSearch.TabIndex = 3;
@@ -448,7 +461,7 @@ namespace DCSSMeetingScheduler.Admin {
             // 
             txtSearchName.Location = new Point(152, 5);
             txtSearchName.Name = "txtSearchName";
-            txtSearchName.Size = new Size(502, 26);
+            txtSearchName.Size = new Size(452, 26);
             txtSearchName.TabIndex = 2;
             txtSearchName.TextChanged += txtSearchName_TextChanged;
             txtSearchName.KeyDown += txtSearchName_KeyDown;
@@ -589,6 +602,7 @@ namespace DCSSMeetingScheduler.Admin {
         private Label label1;
         private Label lblGreeting;
         private Button btnSearch;
+        private Button btnRefreshUsers;
         private TextBox txtSearchName;
         private Label label2;
         private DataGridView dgvUsers;

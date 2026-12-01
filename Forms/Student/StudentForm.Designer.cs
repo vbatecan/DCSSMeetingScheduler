@@ -34,6 +34,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             tabPage3 = new TabPage();
             pnlRequestsHeader = new Panel();
             btnCancelRequest = new Button();
+            btnRefreshRequests = new Button();
             dgvMyRequests = new DataGridView();
             request_id = new DataGridViewTextBoxColumn();
             faculty_name = new DataGridViewTextBoxColumn();
@@ -66,6 +67,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             tabPage1 = new TabPage();
             txtPurposeOfTheMeeting = new RichTextBox();
             btnSubmitRequest = new Button();
+            btnRefreshHours = new Button();
             lbPurposeofMeeting = new Label();
             dtpEndTime = new DateTimePicker();
             lblEndTime = new Label();
@@ -229,6 +231,18 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             pnlRequestsHeader.BorderStyle = BorderStyle.FixedSingle;
             pnlRequestsHeader.Controls.Add(btnCancelRequest);
+            pnlRequestsHeader.Controls.Add(btnRefreshRequests);
+            btnRefreshRequests.BackColor = Color.CornflowerBlue;
+            btnRefreshRequests.FlatStyle = FlatStyle.Flat;
+            btnRefreshRequests.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnRefreshRequests.ForeColor = Color.White;
+            btnRefreshRequests.Location = new Point(998, 11);
+            btnRefreshRequests.Name = "btnRefreshRequests";
+            btnRefreshRequests.Size = new Size(105, 32);
+            btnRefreshRequests.TabIndex = 4;
+            btnRefreshRequests.Text = "Refresh";
+            btnRefreshRequests.UseVisualStyleBackColor = false;
+            btnRefreshRequests.Click += btnRefreshRequests_Click;
             pnlRequestsHeader.Controls.Add(dgvMyRequests);
             pnlRequestsHeader.Controls.Add(label3);
             pnlRequestsHeader.Location = new Point(3, 275);
@@ -757,6 +771,18 @@ namespace DCSSMeetingScheduler.Forms.Student
             pnlRequestTitle.BackColor = Color.White;
             pnlRequestTitle.BorderStyle = BorderStyle.FixedSingle;
             pnlRequestTitle.Controls.Add(label4);
+            pnlRequestTitle.Controls.Add(btnRefreshHours);
+            btnRefreshHours.BackColor = Color.CornflowerBlue;
+            btnRefreshHours.FlatStyle = FlatStyle.Flat;
+            btnRefreshHours.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnRefreshHours.ForeColor = Color.White;
+            btnRefreshHours.Location = new Point(1138, 18);
+            btnRefreshHours.Name = "btnRefreshHours";
+            btnRefreshHours.Size = new Size(105, 32);
+            btnRefreshHours.TabIndex = 3;
+            btnRefreshHours.Text = "Refresh";
+            btnRefreshHours.UseVisualStyleBackColor = false;
+            btnRefreshHours.Click += btnRefreshHours_Click;
             pnlRequestTitle.Controls.Add(lblRequestTitle);
             pnlRequestTitle.Dock = DockStyle.Top;
             pnlRequestTitle.Location = new Point(3, 3);
@@ -1426,6 +1452,7 @@ namespace DCSSMeetingScheduler.Forms.Student
         private TabPage tabPage3;
         private Panel pnlRequestsHeader;
         private Button btnCancelRequest;
+        private Button btnRefreshRequests;
         private DataGridView dgvMyRequests;
         private DataGridViewTextBoxColumn request_id;
         private DataGridViewTextBoxColumn faculty_name;
@@ -1475,6 +1502,7 @@ namespace DCSSMeetingScheduler.Forms.Student
         private DateTimePicker dtpEndTime;
         private Label lbPurposeofMeeting;
         private Button btnSubmitRequest;
+        private Button btnRefreshHours;
         private RichTextBox txtPurposeOfTheMeeting;
         private DateTimePicker dateTimePicker2;
         private TabPage tabPage2;

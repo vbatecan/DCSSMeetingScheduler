@@ -727,6 +727,11 @@ namespace DCSSMeetingScheduler.Faculty
             LoadRequests();
         }
 
+        private void btnRefreshRequests_Click(object? sender, EventArgs e)
+        {
+            LoadRequests();
+        }
+
         private void btnRefresh_Click(object? sender, EventArgs e)
         {
             LoadHomePage();

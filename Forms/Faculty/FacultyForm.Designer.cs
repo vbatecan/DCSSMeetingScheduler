@@ -77,6 +77,7 @@ namespace DCSSMeetingScheduler.Faculty
             Stat = new DataGridViewTextBoxColumn();
             FacultyRem = new DataGridViewTextBoxColumn();
             button4 = new Button();
+            btnRefreshRequests = new Button();
             button3 = new Button();
             button2 = new Button();
             comboBox2 = new ComboBox();
@@ -108,6 +109,7 @@ namespace DCSSMeetingScheduler.Faculty
             EditBTN = new Button();
             DeleteBTN = new Button();
             SearchBTN = new Button();
+            btnRefreshAvailability = new Button();
             textBox2 = new TextBox();
             dataGridView1 = new DataGridView();
             groupBox1 = new GroupBox();
@@ -123,6 +125,7 @@ namespace DCSSMeetingScheduler.Faculty
             lblDayOfWeek = new Label();
             tabSettings = new TabPage();
             btnLogout = new Button();
+            btnHeaderLogout = new Button();
             pnlPreferences = new Panel();
             btnRefreshPreferences = new Button();
             btnSavePreferences = new Button();
@@ -660,6 +663,18 @@ namespace DCSSMeetingScheduler.Faculty
             // 
             tabRequest.BackColor = Color.WhiteSmoke;
             tabRequest.Controls.Add(Requests);
+            tabRequest.Controls.Add(btnRefreshRequests);
+            btnRefreshRequests.BackColor = Color.CornflowerBlue;
+            btnRefreshRequests.FlatStyle = FlatStyle.Flat;
+            btnRefreshRequests.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnRefreshRequests.ForeColor = Color.White;
+            btnRefreshRequests.Location = new Point(1139, 237);
+            btnRefreshRequests.Name = "btnRefreshRequests";
+            btnRefreshRequests.Size = new Size(106, 32);
+            btnRefreshRequests.TabIndex = 18;
+            btnRefreshRequests.Text = "Refresh";
+            btnRefreshRequests.UseVisualStyleBackColor = false;
+            btnRefreshRequests.Click += btnRefreshRequests_Click;
             tabRequest.Controls.Add(button4);
             tabRequest.Controls.Add(button3);
             tabRequest.Controls.Add(button2);
@@ -1043,6 +1058,18 @@ namespace DCSSMeetingScheduler.Faculty
             groupBox2.Controls.Add(EditBTN);
             groupBox2.Controls.Add(DeleteBTN);
             groupBox2.Controls.Add(SearchBTN);
+            groupBox2.Controls.Add(btnRefreshAvailability);
+            btnRefreshAvailability.BackColor = Color.CornflowerBlue;
+            btnRefreshAvailability.FlatStyle = FlatStyle.Flat;
+            btnRefreshAvailability.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnRefreshAvailability.ForeColor = Color.White;
+            btnRefreshAvailability.Location = new Point(634, 38);
+            btnRefreshAvailability.Name = "btnRefreshAvailability";
+            btnRefreshAvailability.Size = new Size(98, 30);
+            btnRefreshAvailability.TabIndex = 9;
+            btnRefreshAvailability.Text = "Refresh";
+            btnRefreshAvailability.UseVisualStyleBackColor = false;
+            btnRefreshAvailability.Click += SearchBTN_Click;
             groupBox2.Controls.Add(textBox2);
             groupBox2.Controls.Add(dataGridView1);
             groupBox2.Font = new Font("Segoe UI Semibold", 16F, FontStyle.Bold, GraphicsUnit.Point, 0);
@@ -1113,7 +1140,7 @@ namespace DCSSMeetingScheduler.Faculty
             textBox2.Location = new Point(18, 38);
             textBox2.Margin = new Padding(3, 2, 3, 2);
             textBox2.Name = "textBox2";
-            textBox2.Size = new Size(706, 36);
+            textBox2.Size = new Size(610, 36);
             textBox2.TabIndex = 2;
             textBox2.TextChanged += textBox2_TextChanged;
             // 
@@ -1878,6 +1905,18 @@ namespace DCSSMeetingScheduler.Faculty
             pnlHeader.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             pnlHeader.BackColor = Color.DarkGreen;
             pnlHeader.Controls.Add(lblSubtitle);
+            pnlHeader.Controls.Add(btnHeaderLogout);
+            btnHeaderLogout.BackColor = Color.Red;
+            btnHeaderLogout.FlatStyle = FlatStyle.Flat;
+            btnHeaderLogout.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnHeaderLogout.ForeColor = Color.White;
+            btnHeaderLogout.Location = new Point(1136, 33);
+            btnHeaderLogout.Name = "btnHeaderLogout";
+            btnHeaderLogout.Size = new Size(95, 35);
+            btnHeaderLogout.TabIndex = 2;
+            btnHeaderLogout.Text = "Logout";
+            btnHeaderLogout.UseVisualStyleBackColor = false;
+            btnHeaderLogout.Click += btnLogout_Click;
             pnlHeader.Controls.Add(lblTitle);
             pnlHeader.Location = new Point(0, 1);
             pnlHeader.Margin = new Padding(3, 2, 3, 2);
@@ -1996,6 +2035,7 @@ namespace DCSSMeetingScheduler.Faculty
         private DataGridView dataGridView1;
         private TextBox textBox2;
         private Button SearchBTN;
+        private Button btnRefreshAvailability;
         private TextBox Tips;
         private Button EditBTN;
         private Button DeleteBTN;
@@ -2063,6 +2103,7 @@ namespace DCSSMeetingScheduler.Faculty
         private Label lblDisplaySettings;
         private Label lblNotifications;
         private Button btnLogout;
+        private Button btnHeaderLogout;
         private Panel panel3;
         private Label lblAvailTitle;
         private Label lblAvailSub;
@@ -2090,6 +2131,7 @@ namespace DCSSMeetingScheduler.Faculty
         private Button button2;
         private DataGridView Requests;
         private Button button4;
+        private Button btnRefreshRequests;
         private DataGridViewTextBoxColumn Req_ID;
         private DataGridViewTextBoxColumn Sname;
         private DataGridViewTextBoxColumn Subj;

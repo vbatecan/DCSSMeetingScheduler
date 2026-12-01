@@ -275,6 +275,15 @@ namespace DCSSMeetingScheduler.Forms.Student
             LoadAvailabilityHours();
         }
 
+        private void btnRefreshRequests_Click(object? sender, EventArgs e) {
+            LoadMeetingRequests();
+            LoadKPI();
+        }
+
+        private void btnRefreshHours_Click(object? sender, EventArgs e) {
+            LoadAvailabilityHours();
+        }
+
         private void LoadAvailabilityHours() {
             dgvFacultyHours.Rows.Clear();
 
