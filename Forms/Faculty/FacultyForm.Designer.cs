@@ -225,6 +225,7 @@ namespace DCSSMeetingScheduler.Faculty
             tabFaculty.Location = new Point(0, 114);
             tabFaculty.Margin = new Padding(2);
             tabFaculty.Name = "tabFaculty";
+            tabFaculty.SelectedIndexChanged += tabFaculty_SelectedIndexChanged;
             tabFaculty.SelectedIndex = 0;
             tabFaculty.Size = new Size(1266, 751);
             tabFaculty.TabIndex = 0;
@@ -264,6 +265,13 @@ namespace DCSSMeetingScheduler.Faculty
             dataGridView2.Location = new Point(16, 444);
             dataGridView2.Margin = new Padding(2);
             dataGridView2.Name = "dataGridView2";
+            dataGridView2.AutoGenerateColumns = false;
+            dataGridView2.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dataGridView2.MultiSelect = false;
+            dataGridView2.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            dataGridView2.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            dataGridView2.CellDoubleClick += RecentRequest_CellDoubleClick;
+            dataGridView2.Paint += RecentRequests_Paint;
             dataGridView2.ReadOnly = true;
             dataGridView2.RowHeadersVisible = false;
             dataGridView2.RowHeadersWidth = 62;
@@ -276,6 +284,7 @@ namespace DCSSMeetingScheduler.Faculty
             request_id.HeaderText = "Request ID";
             request_id.MinimumWidth = 8;
             request_id.Name = "request_id";
+            request_id.DataPropertyName = "appointment_id";
             request_id.ReadOnly = true;
             request_id.Resizable = DataGridViewTriState.False;
             // 
@@ -284,6 +293,7 @@ namespace DCSSMeetingScheduler.Faculty
             Stud_Name.HeaderText = "Student Name";
             Stud_Name.MinimumWidth = 8;
             Stud_Name.Name = "Stud_Name";
+            Stud_Name.DataPropertyName = "student_name";
             Stud_Name.ReadOnly = true;
             Stud_Name.Resizable = DataGridViewTriState.False;
             // 
@@ -292,6 +302,8 @@ namespace DCSSMeetingScheduler.Faculty
             Date.HeaderText = "Meeting Date";
             Date.MinimumWidth = 8;
             Date.Name = "Date";
+            Date.DataPropertyName = "meeting_datetime";
+            Date.DefaultCellStyle.Format = "MMM dd, yyyy";
             Date.ReadOnly = true;
             Date.Resizable = DataGridViewTriState.False;
             // 
@@ -300,6 +312,8 @@ namespace DCSSMeetingScheduler.Faculty
             Start.HeaderText = "Start Time";
             Start.MinimumWidth = 8;
             Start.Name = "Start";
+            Start.DataPropertyName = "meeting_datetime";
+            Start.DefaultCellStyle.Format = "hh:mm tt";
             Start.ReadOnly = true;
             Start.Resizable = DataGridViewTriState.False;
             // 
@@ -308,6 +322,9 @@ namespace DCSSMeetingScheduler.Faculty
             End.HeaderText = "End Time";
             End.MinimumWidth = 8;
             End.Name = "End";
+            End.DataPropertyName = "meeting_end_datetime";
+            End.DefaultCellStyle.Format = "hh:mm tt";
+            End.DefaultCellStyle.NullValue = "N/A";
             End.ReadOnly = true;
             End.Resizable = DataGridViewTriState.False;
             // 
@@ -316,6 +333,7 @@ namespace DCSSMeetingScheduler.Faculty
             MStatus.HeaderText = "Status";
             MStatus.MinimumWidth = 8;
             MStatus.Name = "MStatus";
+            MStatus.DataPropertyName = "status";
             MStatus.ReadOnly = true;
             MStatus.Resizable = DataGridViewTriState.False;
             // 
@@ -324,6 +342,8 @@ namespace DCSSMeetingScheduler.Faculty
             FRemarks.HeaderText = "Faculty Remarks";
             FRemarks.MinimumWidth = 8;
             FRemarks.Name = "FRemarks";
+            FRemarks.DataPropertyName = "faculty_remarks";
+            FRemarks.DefaultCellStyle.NullValue = "";
             FRemarks.ReadOnly = true;
             FRemarks.Resizable = DataGridViewTriState.False;
             // 
@@ -361,6 +381,7 @@ namespace DCSSMeetingScheduler.Faculty
             btnRefresh.Location = new Point(1099, 15);
             btnRefresh.Margin = new Padding(3, 2, 3, 2);
             btnRefresh.Name = "btnRefresh";
+            btnRefresh.Click += btnRefresh_Click;
             btnRefresh.Size = new Size(115, 35);
             btnRefresh.TabIndex = 13;
             btnRefresh.Text = "Refresh";
@@ -699,6 +720,8 @@ namespace DCSSMeetingScheduler.Faculty
             Requests.Columns.AddRange(new DataGridViewColumn[] { Req_ID, Sname, Subj, Purp, D_and_T, Stat, FacultyRem });
             Requests.Location = new Point(10, 360);
             Requests.Name = "Requests";
+            Requests.AutoGenerateColumns = false;
+            Requests.SelectionChanged += Requests_SelectionChanged;
             Requests.ReadOnly = true;
             Requests.RowHeadersVisible = false;
             Requests.RowHeadersWidth = 62;
@@ -710,6 +733,7 @@ namespace DCSSMeetingScheduler.Faculty
             Req_ID.HeaderText = "Request ID";
             Req_ID.MinimumWidth = 8;
             Req_ID.Name = "Req_ID";
+            Req_ID.DataPropertyName = "appointment_id";
             Req_ID.ReadOnly = true;
             // 
             // Sname
@@ -717,6 +741,7 @@ namespace DCSSMeetingScheduler.Faculty
             Sname.HeaderText = "Student Name";
             Sname.MinimumWidth = 8;
             Sname.Name = "Sname";
+            Sname.DataPropertyName = "student_name";
             Sname.ReadOnly = true;
             // 
             // Subj
@@ -724,6 +749,7 @@ namespace DCSSMeetingScheduler.Faculty
             Subj.HeaderText = "Subject";
             Subj.MinimumWidth = 8;
             Subj.Name = "Subj";
+            Subj.DataPropertyName = "program_or_dept";
             Subj.ReadOnly = true;
             // 
             // Purp
@@ -731,6 +757,7 @@ namespace DCSSMeetingScheduler.Faculty
             Purp.HeaderText = "Purpose";
             Purp.MinimumWidth = 8;
             Purp.Name = "Purp";
+            Purp.DataPropertyName = "purpose";
             Purp.ReadOnly = true;
             // 
             // D_and_T
@@ -738,6 +765,7 @@ namespace DCSSMeetingScheduler.Faculty
             D_and_T.HeaderText = "Request Date & Time";
             D_and_T.MinimumWidth = 8;
             D_and_T.Name = "D_and_T";
+            D_and_T.DataPropertyName = "request_datetime";
             D_and_T.ReadOnly = true;
             // 
             // Stat
@@ -745,6 +773,7 @@ namespace DCSSMeetingScheduler.Faculty
             Stat.HeaderText = "Status";
             Stat.MinimumWidth = 8;
             Stat.Name = "Stat";
+            Stat.DataPropertyName = "status";
             Stat.ReadOnly = true;
             // 
             // FacultyRem
@@ -752,6 +781,7 @@ namespace DCSSMeetingScheduler.Faculty
             FacultyRem.HeaderText = "Faculty Remarks";
             FacultyRem.MinimumWidth = 8;
             FacultyRem.Name = "FacultyRem";
+            FacultyRem.DataPropertyName = "faculty_remarks";
             FacultyRem.ReadOnly = true;
             // 
             // btnRefreshRequests
@@ -774,6 +804,7 @@ namespace DCSSMeetingScheduler.Faculty
             button4.ForeColor = Color.WhiteSmoke;
             button4.Location = new Point(1139, 316);
             button4.Name = "button4";
+            button4.Click += button4_Click;
             button4.Size = new Size(112, 33);
             button4.TabIndex = 16;
             button4.Text = "Complete";
@@ -785,6 +816,7 @@ namespace DCSSMeetingScheduler.Faculty
             button3.ForeColor = Color.WhiteSmoke;
             button3.Location = new Point(1021, 316);
             button3.Name = "button3";
+            button3.Click += button3_Click;
             button3.Size = new Size(112, 33);
             button3.TabIndex = 15;
             button3.Text = "Decline";
@@ -805,9 +837,10 @@ namespace DCSSMeetingScheduler.Faculty
             // comboBox2
             // 
             comboBox2.FormattingEnabled = true;
-            comboBox2.Items.AddRange(new object[] { "All", "Students", "Subject", "Purpose" });
+            comboBox2.DropDownStyle = ComboBoxStyle.DropDownList;
             comboBox2.Location = new Point(737, 320);
             comboBox2.Name = "comboBox2";
+            comboBox2.SelectedIndexChanged += comboBox2_SelectedIndexChanged;
             comboBox2.Size = new Size(160, 23);
             comboBox2.TabIndex = 13;
             // 
@@ -815,6 +848,7 @@ namespace DCSSMeetingScheduler.Faculty
             // 
             textBox3.Location = new Point(293, 318);
             textBox3.Name = "textBox3";
+            textBox3.TextChanged += textBox3_TextChanged;
             textBox3.Size = new Size(324, 23);
             textBox3.TabIndex = 12;
             // 
@@ -1386,6 +1420,7 @@ namespace DCSSMeetingScheduler.Faculty
             chkShowRecentRequestDashboard.Location = new Point(603, 121);
             chkShowRecentRequestDashboard.Margin = new Padding(3, 2, 3, 2);
             chkShowRecentRequestDashboard.Name = "chkShowRecentRequestDashboard";
+            chkShowRecentRequestDashboard.Checked = true;
             chkShowRecentRequestDashboard.Size = new Size(248, 19);
             chkShowRecentRequestDashboard.TabIndex = 12;
             chkShowRecentRequestDashboard.Text = "Show recent request on faculty dashboard";
@@ -1397,6 +1432,7 @@ namespace DCSSMeetingScheduler.Faculty
             chkShowRequestDashboard.Location = new Point(603, 99);
             chkShowRequestDashboard.Margin = new Padding(3, 2, 3, 2);
             chkShowRequestDashboard.Name = "chkShowRequestDashboard";
+            chkShowRequestDashboard.Checked = true;
             chkShowRequestDashboard.Size = new Size(215, 19);
             chkShowRequestDashboard.TabIndex = 11;
             chkShowRequestDashboard.Text = "Show request on Faculty Dashboard\r\n";
@@ -1428,6 +1464,7 @@ namespace DCSSMeetingScheduler.Faculty
             chkConsultationReminder.Location = new Point(336, 143);
             chkConsultationReminder.Margin = new Padding(3, 2, 3, 2);
             chkConsultationReminder.Name = "chkConsultationReminder";
+            chkConsultationReminder.Checked = true;
             chkConsultationReminder.Size = new Size(232, 19);
             chkConsultationReminder.TabIndex = 8;
             chkConsultationReminder.Text = "Reminders for upcoming consultations";
@@ -1439,6 +1476,7 @@ namespace DCSSMeetingScheduler.Faculty
             chkDesktopNotif.Location = new Point(336, 121);
             chkDesktopNotif.Margin = new Padding(3, 2, 3, 2);
             chkDesktopNotif.Name = "chkDesktopNotif";
+            chkDesktopNotif.Checked = true;
             chkDesktopNotif.Size = new Size(133, 19);
             chkDesktopNotif.TabIndex = 7;
             chkDesktopNotif.Text = "Desktop notification";
@@ -1450,6 +1488,7 @@ namespace DCSSMeetingScheduler.Faculty
             chkEmailNotif.Location = new Point(336, 97);
             chkEmailNotif.Margin = new Padding(3, 2, 3, 2);
             chkEmailNotif.Name = "chkEmailNotif";
+            chkEmailNotif.Checked = true;
             chkEmailNotif.Size = new Size(229, 19);
             chkEmailNotif.TabIndex = 6;
             chkEmailNotif.Text = "Email notifications for request updates";
@@ -1461,6 +1500,8 @@ namespace DCSSMeetingScheduler.Faculty
             cmbDefaultTab.Location = new Point(34, 92);
             cmbDefaultTab.Margin = new Padding(3, 2, 3, 2);
             cmbDefaultTab.Name = "cmbDefaultTab";
+            cmbDefaultTab.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbDefaultTab.Items.AddRange(new object[] { "Home", "Request", "Availability", "Setting" });
             cmbDefaultTab.Size = new Size(254, 23);
             cmbDefaultTab.TabIndex = 5;
             cmbDefaultTab.SelectedIndexChanged += cmbDefaultTab_SelectedIndexChanged;
@@ -1641,6 +1682,7 @@ namespace DCSSMeetingScheduler.Faculty
             lblDatabaseValue.ForeColor = Color.DimGray;
             lblDatabaseValue.Location = new Point(130, 121);
             lblDatabaseValue.Name = "lblDatabaseValue";
+            lblDatabaseValue.Text = "Connected (dcss_db)";
             lblDatabaseValue.Size = new Size(0, 17);
             lblDatabaseValue.TabIndex = 6;
             // 
@@ -1651,6 +1693,7 @@ namespace DCSSMeetingScheduler.Faculty
             lblVersionValue.ForeColor = Color.DimGray;
             lblVersionValue.Location = new Point(130, 83);
             lblVersionValue.Name = "lblVersionValue";
+            lblVersionValue.Text = "1.0.0";
             lblVersionValue.Size = new Size(0, 17);
             lblVersionValue.TabIndex = 5;
             // 

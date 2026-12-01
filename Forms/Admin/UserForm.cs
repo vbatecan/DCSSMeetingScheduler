@@ -14,13 +14,6 @@ namespace DCSSMeetingScheduler.Admin
         public UserForm()
         {
             InitializeComponent();
-            isEditMode = false;
-            userIdToUpdate = 0;
-            Text = "Save User - DCSS Meeting Scheduler";
-            lblTitle.Text = "Add New User";
-            lblSubtitle.Text = "Enter account details to create a new user";
-            btnSubmit.Text = "Save User";
-            btnSubmit.BackColor = Color.FromArgb(85, 121, 69);
         }
 
         public UserForm(int userId)
@@ -53,7 +46,7 @@ namespace DCSSMeetingScheduler.Admin
                 {
                     using (MySqlConnection conn = Connection.GetConnection())
                     {
-                        string selectQuery = "SELECT * FROM users WHERE user_id = @id";
+                        string selectQuery = "SELECT * FROM users WHERE user_id = @id AND retired_at IS NULL";
                         using (MySqlCommand cmd = new MySqlCommand(selectQuery, conn))
                         {
                             cmd.Parameters.AddWithValue("@id", userIdToUpdate);
@@ -81,6 +74,8 @@ namespace DCSSMeetingScheduler.Admin
                                     }
 
                                     chkIsActive.Checked = reader.GetBoolean("is_active");
+                                    // Active accounts are retired through the schedule-aware admin action.
+                                    chkIsActive.Enabled = !chkIsActive.Checked;
                                     chkMustChangePassword.Checked = reader.GetBoolean("must_change_password");
 
                                     lblSubtitle.Text = "Editing account for: " + txtFirstName.Text + " " + txtLastName.Text;
@@ -156,13 +151,13 @@ namespace DCSSMeetingScheduler.Admin
                     {
                         query = "UPDATE users SET ue_email = @email, user_password = @password, first_name = @firstName, last_name = @lastName, " +
                                 "role = @role, id_number = @idNumber, program_or_dept = @programOrDept, is_active = @isActive, must_change_password = @mustChangePassword " +
-                                "WHERE user_id = @id";
+                                "WHERE user_id = @id AND retired_at IS NULL";
                     }
                     else
                     {
                         query = "UPDATE users SET ue_email = @email, first_name = @firstName, last_name = @lastName, " +
                                 "role = @role, id_number = @idNumber, program_or_dept = @programOrDept, is_active = @isActive, must_change_password = @mustChangePassword " +
-                                "WHERE user_id = @id";
+                                "WHERE user_id = @id AND retired_at IS NULL";
                     }
 
                     using (MySqlCommand cmd = new MySqlCommand(query, conn))

@@ -2,6 +2,8 @@ CREATE DATABASE IF NOT EXISTS dcss_db;
 USE dcss_db;
 
 DROP TABLE IF EXISTS appointments;
+DROP TABLE IF EXISTS desktop_schedule_lock;
+DROP TABLE IF EXISTS shared_locations;
 DROP TABLE IF EXISTS faculty_availability;
 DROP TABLE IF EXISTS users;
 
@@ -15,6 +17,7 @@ role ENUM('Admin','Faculty','Student') NOT NULL,
 id_number VARCHAR(20) NULL,
 program_or_dept VARCHAR(50) NULL,
 is_active BOOLEAN NOT NULL DEFAULT 1,
+retired_at DATETIME NULL,
 must_change_password BOOLEAN NOT NULL DEFAULT 1,
 email_verified_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
 verification_code_hash CHAR(64) NULL,
@@ -35,6 +38,11 @@ CONSTRAINT fk_avail_faculty FOREIGN KEY (faculty_id)
 REFERENCES users(user_id) ON DELETE CASCADE
 );
 
+CREATE TABLE desktop_schedule_lock (id INT PRIMARY KEY);
+INSERT INTO desktop_schedule_lock VALUES (1);
+CREATE TABLE shared_locations (location VARCHAR(100) PRIMARY KEY);
+INSERT INTO shared_locations VALUES ('DCSS Faculty Room');
+
 CREATE TABLE appointments (
 appointment_id INT AUTO_INCREMENT PRIMARY KEY,
 student_id INT NOT NULL,
@@ -42,6 +50,8 @@ faculty_id INT NOT NULL,
 meeting_datetime DATETIME NOT NULL,
 meeting_end_datetime DATETIME NULL,
 purpose VARCHAR(255) NOT NULL,
+reserved_room VARCHAR(100) NULL,
+INDEX ix_room_time (reserved_room, meeting_datetime),
 status ENUM('Pending','Approved','Declined','Completed','Cancelled')
 NOT NULL DEFAULT 'Pending',
 faculty_remarks VARCHAR(255) NULL,

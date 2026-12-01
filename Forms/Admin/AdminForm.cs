@@ -217,7 +217,7 @@ namespace DCSSMeetingScheduler.Admin {
             {
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
-                    DataTable faculty = LoadUsersByRole(conn, "Faculty", searchKeyword);
+                    DataTable faculty = LoadUsersByRole(conn, "Faculty", searchKeyword, chkRetired.Checked);
                     faculty.Columns.Add("ApproveAction", typeof(string));
                     faculty.Columns.Add("DeclineAction", typeof(string));
                     foreach (DataRow row in faculty.Rows)
@@ -228,8 +228,7 @@ namespace DCSSMeetingScheduler.Admin {
                     }
 
                     dgvFaculty.DataSource = faculty;
-                    AddFacultyActionColumns();
-                    dgvStudents.DataSource = LoadUsersByRole(conn, "Student", searchKeyword);
+                    dgvStudents.DataSource = LoadUsersByRole(conn, "Student", searchKeyword, chkRetired.Checked);
                 }
             }
             catch (Exception)
@@ -238,10 +237,10 @@ namespace DCSSMeetingScheduler.Admin {
             }
         }
 
-        private static DataTable LoadUsersByRole(MySqlConnection conn, string role, string searchKeyword)
+        private static DataTable LoadUsersByRole(MySqlConnection conn, string role, string searchKeyword, bool retired)
         {
             string query = "SELECT user_id, ue_email, first_name, last_name, role, id_number, program_or_dept, is_active, must_change_password, created_at " +
-                           "FROM users WHERE role = @role";
+                           "FROM users WHERE role = @role AND (retired_at IS NOT NULL) = @retired";
             if (!string.IsNullOrWhiteSpace(searchKeyword))
             {
                 query += " AND (first_name LIKE @search OR last_name LIKE @search OR CONCAT(first_name, ' ', last_name) LIKE @search OR ue_email LIKE @search OR id_number LIKE @search)";
@@ -250,6 +249,7 @@ namespace DCSSMeetingScheduler.Admin {
             using (MySqlCommand cmd = new MySqlCommand(query, conn))
             {
                 cmd.Parameters.AddWithValue("@role", role);
+                cmd.Parameters.AddWithValue("@retired", retired);
                 if (!string.IsNullOrWhiteSpace(searchKeyword))
                 {
                     cmd.Parameters.AddWithValue("@search", "%" + searchKeyword.Trim() + "%");
@@ -264,37 +264,13 @@ namespace DCSSMeetingScheduler.Admin {
             }
         }
 
-        private void AddFacultyActionColumns()
+        private void chkRetired_CheckedChanged(object sender, EventArgs e)
         {
-            if (dgvFaculty.Columns.Contains("ApproveAction"))
-                dgvFaculty.Columns.Remove("ApproveAction");
-            if (dgvFaculty.Columns.Contains("DeclineAction"))
-                dgvFaculty.Columns.Remove("DeclineAction");
-
-            if (!dgvFaculty.Columns.Contains("Approve"))
-            {
-                dgvFaculty.Columns.Add(new DataGridViewButtonColumn
-                {
-                    Name = "Approve",
-                    HeaderText = "Approve",
-                    DataPropertyName = "ApproveAction",
-                    UseColumnTextForButtonValue = false,
-                    FlatStyle = FlatStyle.Flat,
-                    AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells
-                });
-            }
-            if (!dgvFaculty.Columns.Contains("Decline"))
-            {
-                dgvFaculty.Columns.Add(new DataGridViewButtonColumn
-                {
-                    Name = "Decline",
-                    HeaderText = "Decline",
-                    DataPropertyName = "DeclineAction",
-                    UseColumnTextForButtonValue = false,
-                    FlatStyle = FlatStyle.Flat,
-                    AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells
-                });
-            }
+            btnRetire.Enabled = btnUpdate.Enabled = !chkRetired.Checked;
+            approveColumn.Visible = declineColumn.Visible = !chkRetired.Checked;
+            dgvFaculty.DataSource = null;
+            dgvStudents.DataSource = null;
+            LoadUsers();
         }
 
         private void dgvFaculty_CellContentClick(object? sender, DataGridViewCellEventArgs e)
@@ -325,7 +301,7 @@ namespace DCSSMeetingScheduler.Admin {
                     if (approve)
                     {
                         using MySqlCommand cmd = new MySqlCommand(
-                            "UPDATE users SET is_active = 1 WHERE user_id = @id AND role = 'Faculty' AND is_active = 0", conn);
+                            "UPDATE users SET is_active = 1 WHERE user_id = @id AND role = 'Faculty' AND is_active = 0 AND retired_at IS NULL", conn);
                         cmd.Parameters.AddWithValue("@id", userId);
                         changed = cmd.ExecuteNonQuery() == 1;
                     }
@@ -402,37 +378,79 @@ namespace DCSSMeetingScheduler.Admin {
 
         private void btnDelete_Click(object sender, EventArgs e)
         {
-            if (!TryGetSelectedUser("delete", out int userId))
+            if (!TryGetSelectedUser("permanently delete", out int userId))
+                return;
+
+            var row = GetSelectedUsersGrid().SelectedRows[0];
+            string warning = $"Permanently delete {row.Cells["ue_email"].Value}, their consultation hours, and all their pending, upcoming, and past meeting records? This removes the meeting history for both participants and cannot be undone.";
+            if (MessageBox.Show(this, warning, "Permanently delete account", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            try
+            {
+                using var conn = Connection.GetConnection();
+                bool deleted = DeleteAccount(conn, userId);
+                MessageBox.Show(this, deleted ? "The account and its schedule records were permanently deleted." : "The selected account is no longer available.",
+                    "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (MySqlException)
+            {
+                MessageBox.Show(this, "Deletion could not be confirmed. Refresh the user list before trying again.",
+                    "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            LoadUsers();
+            LoadDashboardStatistics();
+            LoadAppointments();
+        }
+
+        private static bool DeleteAccount(MySqlConnection conn, int userId)
+        {
+            using var transaction = conn.BeginTransaction();
+            DesktopSchedule.Lock(conn, transaction);
+            using var selected = new MySqlCommand("SELECT user_id FROM users WHERE user_id = @id AND role IN ('Student', 'Faculty') FOR UPDATE", conn, transaction);
+            selected.Parameters.AddWithValue("@id", userId);
+            if (selected.ExecuteScalar() == null) return false;
+
+            using var meetings = new MySqlCommand("DELETE FROM appointments WHERE student_id = @id OR faculty_id = @id", conn, transaction);
+            meetings.Parameters.AddWithValue("@id", userId);
+            meetings.ExecuteNonQuery();
+            using var hours = new MySqlCommand("DELETE FROM faculty_availability WHERE faculty_id = @id", conn, transaction);
+            hours.Parameters.AddWithValue("@id", userId);
+            hours.ExecuteNonQuery();
+            using var account = new MySqlCommand("DELETE FROM users WHERE user_id = @id", conn, transaction);
+            account.Parameters.AddWithValue("@id", userId);
+            if (account.ExecuteNonQuery() != 1) return false;
+            transaction.Commit();
+            return true;
+        }
+
+        private void btnRetire_Click(object sender, EventArgs e)
+        {
+            if (!TryGetSelectedUser("retire", out int userId))
                 return;
 
             DataGridView usersGrid = GetSelectedUsersGrid();
             string email = Convert.ToString(usersGrid.SelectedRows[0].Cells["ue_email"].Value) ?? "";
-            string warning = $"Permanently delete {email}, their consultation hours, and all meeting requests and appointments involving them? This cannot be undone.";
-            if (MessageBox.Show(this, warning, "Delete account", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            string warning = $"Retire {email} and cancel their upcoming pending and approved meetings? The cancellations will appear in meeting requests. Past meetings will remain in the appointment history.";
+            if (MessageBox.Show(this, warning, "Retire account", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
 
-            bool deleted;
+            bool retired;
             try
             {
                 using var conn = Connection.GetConnection();
-                deleted = DeleteUserAndSchedule(conn, userId);
-            }
-            catch (MySqlException ex) when (ex.Number == 1451)
-            {
-                MessageBox.Show(this, "Another record still links to this account. The deletion was rolled back. Ask your database administrator to check the linked record.",
-                    "Account could not be deleted", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                retired = RetireAccount(conn, userId);
             }
             catch (MySqlException)
             {
-                MessageBox.Show(this, "We couldn't confirm the deletion. Check your connection and refresh the list before trying again.",
-                    "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "We couldn't confirm the account retirement. Check your connection and refresh the list before trying again.",
+                    "Retire account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            string message = deleted ? "The account and its schedule records were deleted." : "This account was already deleted.";
-            MessageBox.Show(this, message, "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            string message = retired ? "Account retired. Upcoming meetings were cancelled and history was retained." : "This account is already unavailable.";
+            MessageBox.Show(this, message, "Retire account", MessageBoxButtons.OK, MessageBoxIcon.Information);
             if (signedInUser?.UserId == userId)
             {
                 DialogResult = DialogResult.Retry;
@@ -442,16 +460,20 @@ namespace DCSSMeetingScheduler.Admin {
             LoadUsers();
         }
 
-        private static bool DeleteUserAndSchedule(MySqlConnection conn, int userId)
+        private static bool RetireAccount(MySqlConnection conn, int userId)
         {
             using var transaction = conn.BeginTransaction();
-            // Lock the account so a new meeting cannot be added while its schedule is being removed.
-            using var lockAccount = new MySqlCommand("SELECT user_id FROM users WHERE user_id = @id FOR UPDATE", conn, transaction);
+            DesktopSchedule.Lock(conn, transaction);
+            using var lockAccount = new MySqlCommand("SELECT user_id FROM users WHERE user_id = @id AND retired_at IS NULL FOR UPDATE", conn, transaction);
             lockAccount.Parameters.AddWithValue("@id", userId);
             if (lockAccount.ExecuteScalar() == null)
                 return false;
 
-            using var appointments = new MySqlCommand("DELETE FROM appointments WHERE student_id = @id OR faculty_id = @id", conn, transaction);
+            using var appointments = new MySqlCommand("""
+                UPDATE appointments SET status = 'Cancelled', faculty_remarks = 'Account retired by administrator.',
+                    is_student_notified = 0, is_faculty_notified = 0
+                WHERE (student_id = @id OR faculty_id = @id) AND status IN ('Pending','Approved') AND meeting_datetime > NOW()
+                """, conn, transaction);
             appointments.Parameters.AddWithValue("@id", userId);
             appointments.ExecuteNonQuery();
 
@@ -459,7 +481,7 @@ namespace DCSSMeetingScheduler.Admin {
             availability.Parameters.AddWithValue("@id", userId);
             availability.ExecuteNonQuery();
 
-            using var account = new MySqlCommand("DELETE FROM users WHERE user_id = @id", conn, transaction);
+            using var account = new MySqlCommand("UPDATE users SET is_active = 0, retired_at = NOW() WHERE user_id = @id", conn, transaction);
             account.Parameters.AddWithValue("@id", userId);
             account.ExecuteNonQuery();
             transaction.Commit();
@@ -470,24 +492,14 @@ namespace DCSSMeetingScheduler.Admin {
         {
             using var transaction = conn.BeginTransaction();
             using var lockAccount = new MySqlCommand(
-                "SELECT user_id FROM users WHERE user_id = @id AND role = 'Faculty' AND is_active = 0 FOR UPDATE",
+                "SELECT user_id FROM users WHERE user_id = @id AND role = 'Faculty' AND is_active = 0 AND retired_at IS NULL FOR UPDATE",
                 conn, transaction);
             lockAccount.Parameters.AddWithValue("@id", userId);
             if (lockAccount.ExecuteScalar() == null)
                 return false;
 
-            using var appointments = new MySqlCommand(
-                "DELETE FROM appointments WHERE student_id = @id OR faculty_id = @id", conn, transaction);
-            appointments.Parameters.AddWithValue("@id", userId);
-            appointments.ExecuteNonQuery();
-
-            using var availability = new MySqlCommand(
-                "DELETE FROM faculty_availability WHERE faculty_id = @id", conn, transaction);
-            availability.Parameters.AddWithValue("@id", userId);
-            availability.ExecuteNonQuery();
-
             using var account = new MySqlCommand(
-                "DELETE FROM users WHERE user_id = @id AND role = 'Faculty' AND is_active = 0", conn, transaction);
+                "DELETE FROM users WHERE user_id = @id AND role = 'Faculty' AND is_active = 0 AND retired_at IS NULL", conn, transaction);
             account.Parameters.AddWithValue("@id", userId);
             if (account.ExecuteNonQuery() != 1)
                 return false;

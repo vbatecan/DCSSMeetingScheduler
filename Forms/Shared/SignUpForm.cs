@@ -13,8 +13,6 @@ namespace DCSSMeetingScheduler
         public SignUpForm()
         {
             InitializeComponent();
-            cmbRole.SelectedIndex = 0;
-            cmbProgramOrDept.SelectedIndex = 0;
         }
 
         private void chkShowPassword_CheckedChanged(object? sender, EventArgs e)

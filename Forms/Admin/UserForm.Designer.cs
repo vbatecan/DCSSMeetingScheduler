@@ -70,7 +70,7 @@ namespace DCSSMeetingScheduler.Admin
             lblTitle.Name = "lblTitle";
             lblTitle.Size = new Size(410, 28);
             lblTitle.TabIndex = 0;
-            lblTitle.Text = "User Account";
+            lblTitle.Text = "Add New User";
 
             lblSubtitle.Font = new Font("Segoe UI", 9F);
             lblSubtitle.ForeColor = Color.FromArgb(100, 116, 139);
@@ -78,7 +78,7 @@ namespace DCSSMeetingScheduler.Admin
             lblSubtitle.Name = "lblSubtitle";
             lblSubtitle.Size = new Size(410, 20);
             lblSubtitle.TabIndex = 1;
-            lblSubtitle.Text = "Enter account details";
+            lblSubtitle.Text = "Enter account details to create a new user";
 
             lblFirstName.AutoSize = true;
             lblFirstName.Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold);
@@ -290,7 +290,7 @@ namespace DCSSMeetingScheduler.Admin
             MinimizeBox = false;
             Name = "UserForm";
             StartPosition = FormStartPosition.CenterParent;
-            Text = "User Form";
+            Text = "Save User - DCSS Meeting Scheduler";
             Load += UserForm_Load;
             ResumeLayout(false);
             PerformLayout();

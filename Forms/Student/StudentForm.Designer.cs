@@ -274,6 +274,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             dgvMyRequests.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             dgvMyRequests.Columns.AddRange(new DataGridViewColumn[] { request_id, faculty_name, meeting_date, start_time, end_time, purpose, status, faculty_remarks });
             dgvMyRequests.Location = new Point(3, 52);
+            dgvMyRequests.AutoGenerateColumns = false;
             dgvMyRequests.Name = "dgvMyRequests";
             dgvMyRequests.ReadOnly = true;
             dgvMyRequests.RowHeadersVisible = false;
@@ -287,6 +288,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             request_id.HeaderText = "Request ID";
             request_id.MinimumWidth = 8;
+            request_id.DataPropertyName = "appointment_id";
             request_id.Name = "request_id";
             request_id.ReadOnly = true;
             // 
@@ -294,6 +296,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             faculty_name.HeaderText = "Faculty Name";
             faculty_name.MinimumWidth = 8;
+            faculty_name.DataPropertyName = "faculty_name";
             faculty_name.Name = "faculty_name";
             faculty_name.ReadOnly = true;
             // 
@@ -301,6 +304,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             meeting_date.HeaderText = "Date";
             meeting_date.MinimumWidth = 8;
+            meeting_date.DataPropertyName = "meeting_date";
             meeting_date.Name = "meeting_date";
             meeting_date.ReadOnly = true;
             // 
@@ -308,6 +312,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             start_time.HeaderText = "Start Time";
             start_time.MinimumWidth = 8;
+            start_time.DataPropertyName = "start_time";
             start_time.Name = "start_time";
             start_time.ReadOnly = true;
             // 
@@ -315,6 +320,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             end_time.HeaderText = "End Time";
             end_time.MinimumWidth = 8;
+            end_time.DataPropertyName = "end_time";
             end_time.Name = "end_time";
             end_time.ReadOnly = true;
             // 
@@ -322,6 +328,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             purpose.HeaderText = "Purpose";
             purpose.MinimumWidth = 8;
+            purpose.DataPropertyName = "purpose";
             purpose.Name = "purpose";
             purpose.ReadOnly = true;
             // 
@@ -329,6 +336,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             status.HeaderText = "Status";
             status.MinimumWidth = 8;
+            status.DataPropertyName = "status";
             status.Name = "status";
             status.ReadOnly = true;
             // 
@@ -336,6 +344,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             faculty_remarks.HeaderText = "Faculty Remarks";
             faculty_remarks.MinimumWidth = 8;
+            faculty_remarks.DataPropertyName = "faculty_remarks";
             faculty_remarks.Name = "faculty_remarks";
             faculty_remarks.ReadOnly = true;
             // 
@@ -1257,7 +1266,8 @@ namespace DCSSMeetingScheduler.Forms.Student
             chkConsultationReminders.Name = "chkConsultationReminders";
             chkConsultationReminders.Size = new Size(232, 19);
             chkConsultationReminders.TabIndex = 5;
-            chkConsultationReminders.Text = "Reminders for upcoming consultations";
+            chkConsultationReminders.Enabled = false;
+            chkConsultationReminders.Text = "Consultation reminders (service unavailable)";
             chkConsultationReminders.UseVisualStyleBackColor = true;
             // 
             // chkEmailNotifications
@@ -1267,7 +1277,8 @@ namespace DCSSMeetingScheduler.Forms.Student
             chkEmailNotifications.Name = "chkEmailNotifications";
             chkEmailNotifications.Size = new Size(234, 19);
             chkEmailNotifications.TabIndex = 4;
-            chkEmailNotifications.Text = "Email notifications for meeting updates";
+            chkEmailNotifications.Enabled = false;
+            chkEmailNotifications.Text = "Email notifications (service unavailable)";
             chkEmailNotifications.UseVisualStyleBackColor = true;
             // 
             // lblDefaultTab
@@ -1294,6 +1305,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             // 
             cmbDefaultTab.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbDefaultTab.FormattingEnabled = true;
+            cmbDefaultTab.Items.AddRange(new object[] { "Home", "Request a Meeting", "Settings" });
             cmbDefaultTab.Location = new Point(26, 81);
             cmbDefaultTab.Name = "cmbDefaultTab";
             cmbDefaultTab.Size = new Size(242, 23);

@@ -51,6 +51,10 @@ namespace DCSSMeetingScheduler.Admin {
             dgvAppointments = new DataGridView();
             tabUsers = new TabPage();
             btnDelete = new Button();
+            btnRetire = new Button();
+            chkRetired = new CheckBox();
+            approveColumn = new DataGridViewButtonColumn();
+            declineColumn = new DataGridViewButtonColumn();
             btnUpdate = new Button();
             btnSave = new Button();
             btnSearch = new Button();
@@ -385,6 +389,8 @@ namespace DCSSMeetingScheduler.Admin {
             // 
             tabUsers.BorderStyle = BorderStyle.FixedSingle;
             tabUsers.Controls.Add(btnDelete);
+            tabUsers.Controls.Add(btnRetire);
+            tabUsers.Controls.Add(chkRetired);
             tabUsers.Controls.Add(btnUpdate);
             tabUsers.Controls.Add(btnSave);
             tabUsers.Controls.Add(btnSearch);
@@ -393,10 +399,10 @@ namespace DCSSMeetingScheduler.Admin {
             btnRefreshUsers.FlatStyle = FlatStyle.Flat;
             btnRefreshUsers.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             btnRefreshUsers.ForeColor = Color.White;
-            btnRefreshUsers.Location = new Point(736, 2);
+            btnRefreshUsers.Location = new Point(548, 2);
             btnRefreshUsers.Name = "btnRefreshUsers";
             btnRefreshUsers.Size = new Size(106, 32);
-            btnRefreshUsers.TabIndex = 8;
+            btnRefreshUsers.TabIndex = 4;
             btnRefreshUsers.Text = "Refresh";
             btnRefreshUsers.UseVisualStyleBackColor = false;
             btnRefreshUsers.Click += btnSearch_Click;
@@ -424,6 +430,19 @@ namespace DCSSMeetingScheduler.Admin {
             btnDelete.Text = "Delete";
             btnDelete.UseVisualStyleBackColor = false;
             btnDelete.Click += btnDelete_Click;
+            btnRetire.FlatStyle = FlatStyle.Flat;
+            btnRetire.Location = new Point(763, 3);
+            btnRetire.Name = "btnRetire";
+            btnRetire.Size = new Size(80, 31);
+            btnRetire.TabIndex = 6;
+            btnRetire.Text = "Retire";
+            btnRetire.Click += btnRetire_Click;
+            chkRetired.AutoSize = true;
+            chkRetired.Location = new Point(661, 7);
+            chkRetired.Name = "chkRetired";
+            chkRetired.TabIndex = 5;
+            chkRetired.Text = "Retired";
+            chkRetired.CheckedChanged += chkRetired_CheckedChanged;
             // 
             // btnUpdate
             // 
@@ -433,7 +452,7 @@ namespace DCSSMeetingScheduler.Admin {
             btnUpdate.Location = new Point(975, 3);
             btnUpdate.Name = "btnUpdate";
             btnUpdate.Size = new Size(120, 31);
-            btnUpdate.TabIndex = 6;
+            btnUpdate.TabIndex = 8;
             btnUpdate.Text = "Update";
             btnUpdate.UseVisualStyleBackColor = false;
             btnUpdate.Click += btnUpdate_Click;
@@ -446,7 +465,7 @@ namespace DCSSMeetingScheduler.Admin {
             btnSave.Location = new Point(1101, 3);
             btnSave.Name = "btnSave";
             btnSave.Size = new Size(120, 31);
-            btnSave.TabIndex = 5;
+            btnSave.TabIndex = 9;
             btnSave.Text = "Add";
             btnSave.UseVisualStyleBackColor = false;
             btnSave.Click += btnSave_Click;
@@ -457,7 +476,7 @@ namespace DCSSMeetingScheduler.Admin {
             btnSearch.FlatStyle = FlatStyle.Flat;
             btnSearch.Font = new Font("Microsoft Sans Serif", 10.25F);
             btnSearch.ForeColor = SystemColors.Control;
-            btnSearch.Location = new Point(610, 2);
+            btnSearch.Location = new Point(422, 2);
             btnSearch.Name = "btnSearch";
             btnSearch.Size = new Size(120, 32);
             btnSearch.TabIndex = 3;
@@ -469,7 +488,7 @@ namespace DCSSMeetingScheduler.Admin {
             // 
             txtSearchName.Location = new Point(152, 5);
             txtSearchName.Name = "txtSearchName";
-            txtSearchName.Size = new Size(452, 26);
+            txtSearchName.Size = new Size(264, 26);
             txtSearchName.TabIndex = 2;
             txtSearchName.TextChanged += txtSearchName_TextChanged;
             txtSearchName.KeyDown += txtSearchName_KeyDown;
@@ -491,7 +510,7 @@ namespace DCSSMeetingScheduler.Admin {
             tabUserRoleTabs.Name = "tabUserRoleTabs";
             tabUserRoleTabs.SelectedIndex = 0;
             tabUserRoleTabs.Size = new Size(1210, 534);
-            tabUserRoleTabs.TabIndex = 9;
+            tabUserRoleTabs.TabIndex = 10;
             // 
             // tabFaculty
             // 
@@ -513,6 +532,17 @@ namespace DCSSMeetingScheduler.Admin {
             dgvFaculty.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
             dgvFaculty.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             dgvFaculty.Dock = DockStyle.Fill;
+            approveColumn.Name = "Approve";
+            approveColumn.HeaderText = "Approve";
+            approveColumn.DataPropertyName = "ApproveAction";
+            approveColumn.FlatStyle = FlatStyle.Flat;
+            approveColumn.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+            declineColumn.Name = "Decline";
+            declineColumn.HeaderText = "Decline";
+            declineColumn.DataPropertyName = "DeclineAction";
+            declineColumn.FlatStyle = FlatStyle.Flat;
+            declineColumn.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+            dgvFaculty.Columns.AddRange(approveColumn, declineColumn);
             dgvFaculty.MultiSelect = false;
             dgvFaculty.Name = "dgvFaculty";
             dgvFaculty.ReadOnly = true;
@@ -673,6 +703,10 @@ namespace DCSSMeetingScheduler.Admin {
         private DataGridView dgvFaculty;
         private DataGridView dgvStudents;
         private Button btnDelete;
+        private Button btnRetire;
+        private CheckBox chkRetired;
+        private DataGridViewButtonColumn approveColumn;
+        private DataGridViewButtonColumn declineColumn;
         private Button btnUpdate;
         private Button btnSave;
     }

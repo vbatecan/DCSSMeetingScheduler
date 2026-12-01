@@ -17,11 +17,13 @@ namespace DCSSMeetingScheduler.Faculty
         public FacultyForm()
         {
             InitializeComponent();
+            comboBox1.Items.AddRange(FacultyValidation.Days);
+            comboBox2.Items.AddRange(FacultyValidation.StatusFilters);
+            comboBox2.SelectedIndex = 0;
         }
 
-        public FacultyForm(User user)
+        public FacultyForm(User user) : this()
         {
-            InitializeComponent();
             loggedInUser = user;
         }
 
@@ -38,14 +40,9 @@ namespace DCSSMeetingScheduler.Faculty
             LoadFacultyProfile();
             LoadApplicationInfo();
             InitializePreferences();
-            InitializeRequestFilters();
-            comboBox1.Items.AddRange(FacultyValidation.Days);
-            InitializeRecentRequestsGrid();
             LoadAvailability();
             LoadRequests();
             LoadHomePage();
-
-            tabFaculty.SelectedIndexChanged += tabFaculty_SelectedIndexChanged;
 
             if (defaultTabIndex >= 0 && defaultTabIndex < tabFaculty.TabCount)
             {
@@ -76,37 +73,14 @@ namespace DCSSMeetingScheduler.Faculty
             UpdateHomeNotifications();
         }
 
-        private void InitializeRecentRequestsGrid()
+        private void RecentRequests_Paint(object? sender, PaintEventArgs e)
         {
-            dataGridView2.AutoGenerateColumns = false;
-            dataGridView2.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            dataGridView2.MultiSelect = false;
-            dataGridView2.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            dataGridView2.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            request_id.DataPropertyName = "appointment_id";
-            Stud_Name.DataPropertyName = "student_name";
-            Date.DataPropertyName = "meeting_datetime";
-            Date.DefaultCellStyle.Format = "MMM dd, yyyy";
-            Start.DataPropertyName = "meeting_datetime";
-            Start.DefaultCellStyle.Format = "hh:mm tt";
-            End.DataPropertyName = "meeting_end_datetime";
-            End.DefaultCellStyle.Format = "hh:mm tt";
-            End.DefaultCellStyle.NullValue = "N/A";
-            MStatus.DataPropertyName = "status";
-            FRemarks.DataPropertyName = "faculty_remarks";
-            FRemarks.DefaultCellStyle.NullValue = "";
-            dataGridView2.CellDoubleClick += RecentRequest_CellDoubleClick;
-            dataGridView2.Paint += (_, e) =>
-            {
-                if (dataGridView2.Rows.Count == 0)
-                {
-                    Rectangle area = dataGridView2.ClientRectangle;
-                    area.Y += dataGridView2.ColumnHeadersHeight;
-                    area.Height -= dataGridView2.ColumnHeadersHeight;
-                    TextRenderer.DrawText(e.Graphics, recentRequestsMessage, dataGridView2.Font,
-                        area, Color.DimGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                }
-            };
+            if (dataGridView2.Rows.Count > 0) return;
+            Rectangle area = dataGridView2.ClientRectangle;
+            area.Y += dataGridView2.ColumnHeadersHeight;
+            area.Height -= dataGridView2.ColumnHeadersHeight;
+            TextRenderer.DrawText(e.Graphics, recentRequestsMessage, dataGridView2.Font,
+                area, Color.DimGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
         private string recentRequestsMessage = "No meeting requests yet.";
@@ -326,20 +300,11 @@ namespace DCSSMeetingScheduler.Faculty
 
         private void LoadApplicationInfo()
         {
-            lblVersionValue.Text = "1.0.0";
-            lblDatabaseValue.Text = "Connected (dcss_db)";
             lblLastLoginValue.Text = DateTime.Now.ToString("MMM dd, yyyy hh:mm tt");
         }
 
         private void InitializePreferences()
         {
-            cmbDefaultTab.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbDefaultTab.Items.Clear();
-            cmbDefaultTab.Items.Add("Home");
-            cmbDefaultTab.Items.Add("Request");
-            cmbDefaultTab.Items.Add("Availability");
-            cmbDefaultTab.Items.Add("Setting");
-
             if (defaultTabIndex >= 0 && defaultTabIndex < cmbDefaultTab.Items.Count)
             {
                 cmbDefaultTab.SelectedIndex = defaultTabIndex;
@@ -349,12 +314,6 @@ namespace DCSSMeetingScheduler.Faculty
                 cmbDefaultTab.SelectedIndex = 0;
             }
 
-            chkEmailNotif.Checked = true;
-            chkDesktopNotif.Checked = true;
-            chkConsultationReminder.Checked = true;
-
-            chkShowRequestDashboard.Checked = true;
-            chkShowRecentRequestDashboard.Checked = true;
         }
 
         private void btnSavePreferences_Click(object sender, EventArgs e)
@@ -403,18 +362,9 @@ namespace DCSSMeetingScheduler.Faculty
             }
         }
 
-        private void InitializeRequestFilters()
+        private void Requests_SelectionChanged(object? sender, EventArgs e)
         {
-            comboBox2.DropDownStyle = ComboBoxStyle.DropDownList;
-            comboBox2.Items.Clear();
-            comboBox2.Items.AddRange(FacultyValidation.StatusFilters);
-            comboBox2.SelectedIndex = 0;
-
-            button3.Click += button3_Click;
-            button4.Click += button4_Click;
-            btnRefresh.Click += btnRefresh_Click;
-            textBox3.TextChanged += textBox3_TextChanged;
-            comboBox2.SelectedIndexChanged += comboBox2_SelectedIndexChanged;
+            button3.Text = Requests.CurrentRow?.Cells["Stat"].Value?.ToString() == "Approved" ? "Cancel meeting" : "Decline";
         }
 
         private void LoadRequests()
@@ -434,7 +384,7 @@ namespace DCSSMeetingScheduler.Faculty
                                    "CONCAT(u.first_name, ' ', u.last_name) AS student_name, " +
                                    "IFNULL(u.program_or_dept, 'N/A') AS program_or_dept, " +
                                    "a.purpose, " +
-                                   "DATE_FORMAT(a.meeting_datetime, '%b %d, %Y %h:%i %p') AS request_datetime, " +
+                                   "CONCAT(DATE_FORMAT(a.meeting_datetime, '%b %d, %Y %h:%i %p'), ' - ', DATE_FORMAT(COALESCE(a.meeting_end_datetime, a.meeting_datetime + INTERVAL 30 MINUTE), '%h:%i %p')) AS request_datetime, " +
                                    "a.status, " +
                                    "IFNULL(a.faculty_remarks, '') AS faculty_remarks " +
                                    "FROM appointments a " +
@@ -472,14 +422,6 @@ namespace DCSSMeetingScheduler.Faculty
                             DataTable dt = new DataTable();
                             da.Fill(dt);
 
-                            Requests.AutoGenerateColumns = false;
-                            Req_ID.DataPropertyName = "appointment_id";
-                            Sname.DataPropertyName = "student_name";
-                            Subj.DataPropertyName = "program_or_dept";
-                            Purp.DataPropertyName = "purpose";
-                            D_and_T.DataPropertyName = "request_datetime";
-                            Stat.DataPropertyName = "status";
-                            FacultyRem.DataPropertyName = "faculty_remarks";
                             Requests.DataSource = dt;
                         }
                     }
@@ -572,13 +514,24 @@ namespace DCSSMeetingScheduler.Faculty
                 return;
             }
 
+            string? reason = null;
+            if (status == "Cancelled")
+            {
+                reason = Microsoft.VisualBasic.Interaction.InputBox("Enter a cancellation reason for the student (up to 255 characters).", "Cancel meeting").Trim();
+                if (reason.Length == 0) return;
+                if (reason.Length > 255)
+                {
+                    MessageBox.Show("Shorten the cancellation reason to 255 characters.");
+                    return;
+                }
+            }
             if (MessageBox.Show(question, "Update meeting request", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
-                UpdateRequestStatus(id, status);
+                UpdateRequestStatus(id, status, reason);
             }
         }
 
-        private void UpdateRequestStatus(int appointmentId, string status)
+        private void UpdateRequestStatus(int appointmentId, string status, string? reason)
         {
             if (loggedInUser == null)
             {
@@ -587,24 +540,31 @@ namespace DCSSMeetingScheduler.Faculty
 
             try
             {
-                string expectedStatus = status == "Completed" ? "Approved" : "Pending";
+                string expectedStatus = status is "Completed" or "Cancelled" ? "Approved" : "Pending";
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
-                    string query = "UPDATE appointments SET status = @status, is_student_notified = 0 " +
+                    using var transaction = conn.BeginTransaction(IsolationLevel.ReadCommitted);
+                    DesktopSchedule.Lock(conn, transaction);
+                    if (status == "Approved")
+                        DesktopSchedule.ReserveForApproval(conn, transaction, loggedInUser.UserId, appointmentId);
+                    string query = "UPDATE appointments SET status = @status, faculty_remarks = COALESCE(@reason, faculty_remarks), is_student_notified = 0 " +
                                    "WHERE appointment_id = @id AND faculty_id = @facultyId AND status = @expectedStatus " +
-                                   "AND (@status <> 'Approved' OR meeting_datetime > NOW()) " +
+                                   "AND (@status NOT IN ('Approved','Cancelled') OR meeting_datetime > NOW()) " +
                                    "AND (@status <> 'Completed' OR COALESCE(meeting_end_datetime, DATE_ADD(meeting_datetime, INTERVAL 30 MINUTE)) <= NOW())";
-                    using (MySqlCommand cmd = new MySqlCommand(query, conn))
+                    using (MySqlCommand cmd = new MySqlCommand(query, conn, transaction))
                     {
+                        cmd.Parameters.AddWithValue("@reason", (object?)reason ?? DBNull.Value);
                         cmd.Parameters.AddWithValue("@status", status);
                         cmd.Parameters.AddWithValue("@id", appointmentId);
                         cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
                         cmd.Parameters.AddWithValue("@expectedStatus", expectedStatus);
                         if (cmd.ExecuteNonQuery() != 1)
                         {
+                            transaction.Rollback();
                             string message = status switch
                             {
                                 "Approved" => "Only pending meetings that have not started can be approved.",
+                                "Cancelled" => "Only upcoming approved meetings can be cancelled.",
                                 "Completed" => "Only approved meetings that have ended can be marked complete.",
                                 _ => "Only pending requests can be declined."
                             };
@@ -614,11 +574,17 @@ namespace DCSSMeetingScheduler.Faculty
                             return;
                         }
                     }
+                    transaction.Commit();
                 }
 
                 MessageBox.Show("Request status updated to " + status + "!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 LoadRequests();
                 LoadHomePage();
+            }
+            catch (ValidationException ex)
+            {
+                MessageBox.Show(ex.Message, "Meeting request");
+                LoadRequests();
             }
             catch (Exception)
             {
@@ -633,6 +599,11 @@ namespace DCSSMeetingScheduler.Faculty
 
         private void button3_Click(object? sender, EventArgs e)
         {
+            if (Requests.CurrentRow?.Cells["Stat"].Value?.ToString() == "Approved")
+            {
+                ConfirmRequestAction("Cancelled", "Cancel this meeting and notify the student?");
+                return;
+            }
             ConfirmRequestAction("Declined", "Decline this meeting request?");
         }
 
@@ -741,6 +712,7 @@ namespace DCSSMeetingScheduler.Faculty
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
                     using var transaction = conn.BeginTransaction(IsolationLevel.ReadCommitted);
+                    DesktopSchedule.Lock(conn, transaction);
                     // Serialize overlapping-hour checks for this faculty member.
                     using var lockFaculty = new MySqlCommand(
                         "SELECT user_id FROM users WHERE user_id = @facultyId AND is_active = 1 FOR UPDATE",
@@ -767,6 +739,7 @@ namespace DCSSMeetingScheduler.Faculty
                     }
 
                     bool adding = selectedAvailabilityId == -1;
+                    if (!adding) DesktopSchedule.CheckHoursChange(conn, transaction, loggedInUser.UserId, selectedAvailabilityId, day, startTime, endTime, location);
                     string query = adding
                         ? "INSERT INTO faculty_availability (faculty_id, days, start_time, end_time, location) " +
                           "VALUES (@facultyId, @days, @startTime, @endTime, @location)"
@@ -877,9 +850,12 @@ namespace DCSSMeetingScheduler.Faculty
                 {
                     using (MySqlConnection conn = Connection.GetConnection())
                     {
+                        using var transaction = conn.BeginTransaction(IsolationLevel.ReadCommitted);
+                        DesktopSchedule.Lock(conn, transaction);
+                        DesktopSchedule.CheckHoursChange(conn, transaction, loggedInUser.UserId, id);
                         string deleteQuery = "DELETE FROM faculty_availability WHERE availability_id = @id AND faculty_id = @facultyId";
 
-                        using (MySqlCommand cmd = new MySqlCommand(deleteQuery, conn))
+                        using (MySqlCommand cmd = new MySqlCommand(deleteQuery, conn, transaction))
                         {
                             cmd.Parameters.AddWithValue("@id", id);
                             cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
@@ -890,12 +866,17 @@ namespace DCSSMeetingScheduler.Faculty
                                 return;
                             }
                         }
+                        transaction.Commit();
                     }
 
                     MessageBox.Show("Consultation hours deleted successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                     ClearAvailabilityInputs();
                     LoadAvailability();
+                }
+                catch (ValidationException ex)
+                {
+                    MessageBox.Show(ex.Message, "Consultation hours");
                 }
                 catch (Exception)
                 {

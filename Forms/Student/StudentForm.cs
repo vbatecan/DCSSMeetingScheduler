@@ -152,16 +152,6 @@ namespace DCSSMeetingScheduler.Forms.Student
 
             string loadRequestsQuery = "SELECT a.appointment_id, CONCAT(u.first_name, ' ', u.last_name) AS faculty_name, DATE_FORMAT(a.meeting_datetime, '%b %d, %Y') AS meeting_date, DATE_FORMAT(a.meeting_datetime, '%h:%i %p') AS start_time, IFNULL(DATE_FORMAT(a.meeting_end_datetime, '%h:%i %p'), 'N/A') AS end_time, a.purpose, a.status, IFNULL(a.faculty_remarks, '') AS faculty_remarks FROM appointments a INNER JOIN users u ON u.user_id = a.faculty_id WHERE a.student_id = @StudentId ORDER BY a.meeting_datetime DESC";
 
-            dgvMyRequests.AutoGenerateColumns = false;
-            request_id.DataPropertyName = "appointment_id";
-            faculty_name.DataPropertyName = "faculty_name";
-            meeting_date.DataPropertyName = "meeting_date";
-            start_time.DataPropertyName = "start_time";
-            end_time.DataPropertyName = "end_time";
-            purpose.DataPropertyName = "purpose";
-            status.DataPropertyName = "status";
-            faculty_remarks.DataPropertyName = "faculty_remarks";
-
             try {
                 using (MySqlConnection conn = Connection.GetConnection()) {
                     using (MySqlCommand cmd = new MySqlCommand(loadRequestsQuery, conn)) {
@@ -349,10 +339,29 @@ namespace DCSSMeetingScheduler.Forms.Student
                 return;
 
             UpdateBookingDates();
-            DateTime start = StudentValidation.NextConsultationStart(day, opening.TimeOfDay, DateTime.Now);
-            dtpMeetingDate.Value = start.Date;
-            dtpStartTime.Value = start;
-            dtpEndTime.Value = start.Date.Add(closing.TimeOfDay);
+            if (loggedUser == null || cmbFaculty.SelectedItem is not DataRowView faculty) return;
+            try {
+                int facultyId = Convert.ToInt32(faculty["user_id"]);
+                var now = DateTime.Now;
+                var date = now.Date.AddDays(((int)day - (int)now.DayOfWeek + 7) % 7);
+                using var conn = Connection.GetConnection();
+                using var transaction = conn.BeginTransaction();
+                var room = DesktopSchedule.RoomForMeeting(conn, transaction, facultyId, date.Add(opening.TimeOfDay), date.Add(closing.TimeOfDay));
+                var busy = DesktopSchedule.BusyTimes(conn, transaction, loggedUser.UserId, facultyId, room, now, now.Date.AddDays(StudentValidation.BookingWindowDays + 1));
+                var suggestion = StudentValidation.SuggestTime(day, opening.TimeOfDay, closing.TimeOfDay, now, busy);
+                transaction.Commit();
+                if (suggestion == null) {
+                    MessageBox.Show("These hours have no remaining openings in the booking window.");
+                    return;
+                }
+                dtpMeetingDate.Value = suggestion.Value.Start.Date;
+                dtpStartTime.Value = suggestion.Value.Start;
+                dtpEndTime.Value = suggestion.Value.End;
+            } catch (ValidationException ex) {
+                MessageBox.Show(ex.Message, "Consultation hours");
+            } catch (MySqlException) {
+                MessageBox.Show("Available times could not be loaded. Refresh the consultation hours and try again.");
+            }
         }
 
         private void btnSubmitRequest_Click(object sender, EventArgs e) {
@@ -393,11 +402,16 @@ namespace DCSSMeetingScheduler.Forms.Student
                 return;
             }
 
+            bool extended = (meetingEnd - meetingStart).TotalMinutes > StudentValidation.StandardMinutes;
+            string hold = extended ? "\nThis extended request reserves the faculty member and room only after approval." : "";
+            if (MessageBox.Show(this, $"Request {meetingStart:dddd, MMMM d, yyyy} from {meetingStart:t} to {meetingEnd:t}?{hold}",
+                "Confirm consultation", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             btnSubmitRequest.Enabled = false;
 
             try {
                 using (MySqlConnection conn = Connection.GetConnection()) {
-                    using (MySqlTransaction transaction = conn.BeginTransaction()) {
+                    using (MySqlTransaction transaction = conn.BeginTransaction(IsolationLevel.ReadCommitted)) {
+                        DesktopSchedule.Lock(conn, transaction);
                         string lockQuery = "SELECT user_id, role, is_active FROM users WHERE user_id IN (@StudentId, @FacultyId) ORDER BY user_id FOR UPDATE";
                         using (MySqlCommand cmd = new MySqlCommand(lockQuery, conn, transaction)) {
                             cmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
@@ -434,26 +448,18 @@ namespace DCSSMeetingScheduler.Forms.Student
                             }
                         }
 
-                        string conflictQuery = "SELECT COUNT(*) FROM appointments WHERE (faculty_id = @FacultyId OR student_id = @StudentId) AND status IN ('Pending', 'Approved') AND meeting_datetime < @MeetingEnd AND COALESCE(meeting_end_datetime, DATE_ADD(meeting_datetime, INTERVAL 30 MINUTE)) > @MeetingStart";
-                        using (MySqlCommand cmd = new MySqlCommand(conflictQuery, conn, transaction)) {
-                            cmd.Parameters.AddWithValue("@FacultyId", facultyId);
-                            cmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
-                            cmd.Parameters.AddWithValue("@MeetingStart", meetingStart);
-                            cmd.Parameters.AddWithValue("@MeetingEnd", meetingEnd);
-                            if (Convert.ToInt64(cmd.ExecuteScalar()) > 0) {
-                                transaction.Rollback();
-                                MessageBox.Show("This time conflicts with an existing request for you or the faculty member. Choose another time.", "Scheduling Conflict", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                                return;
-                            }
-                        }
+                        var room = DesktopSchedule.RoomForMeeting(conn, transaction, facultyId, meetingStart, meetingEnd);
+                        if (DesktopSchedule.BusyTimes(conn, transaction, currentUser.UserId, facultyId, room, meetingStart, meetingEnd).Count > 0)
+                            throw new ValidationException("The student, faculty member, or consultation room is already booked. Choose another time.");
 
-                        string insertQuery = "INSERT INTO appointments (student_id, faculty_id, meeting_datetime, meeting_end_datetime, purpose, status, is_student_notified, is_faculty_notified) VALUES (@StudentId, @FacultyId, @MeetingStart, @MeetingEnd, @Purpose, 'Pending', 1, 0)";
+                        string insertQuery = "INSERT INTO appointments (student_id, faculty_id, meeting_datetime, meeting_end_datetime, purpose, reserved_room, status, is_student_notified, is_faculty_notified) VALUES (@StudentId, @FacultyId, @MeetingStart, @MeetingEnd, @Purpose, @room, 'Pending', 1, 0)";
                         using (MySqlCommand cmd = new MySqlCommand(insertQuery, conn, transaction)) {
                             cmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
                             cmd.Parameters.AddWithValue("@FacultyId", facultyId);
                             cmd.Parameters.AddWithValue("@MeetingStart", meetingStart);
                             cmd.Parameters.AddWithValue("@MeetingEnd", meetingEnd);
                             cmd.Parameters.AddWithValue("@Purpose", purpose);
+                            cmd.Parameters.AddWithValue("@room", (object?)room ?? DBNull.Value);
                             cmd.ExecuteNonQuery();
                         }
 
@@ -462,6 +468,9 @@ namespace DCSSMeetingScheduler.Forms.Student
                 }
             } catch (MySqlException) {
                 MessageBox.Show("We could not confirm that your request was saved. Refresh your meeting requests before trying again.", "Meeting request", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            } catch (ValidationException ex) {
+                MessageBox.Show(ex.Message, "Meeting request");
                 return;
             } finally {
                 btnSubmitRequest.Enabled = true;

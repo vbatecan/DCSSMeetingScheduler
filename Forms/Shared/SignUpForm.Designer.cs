@@ -159,6 +159,7 @@ namespace DCSSMeetingScheduler
             cmbRole.Items.AddRange(new object[] { "Student", "Faculty" });
             cmbRole.Location = new Point(35, 277);
             cmbRole.Name = "cmbRole";
+            cmbRole.SelectedIndex = 0;
             cmbRole.Size = new Size(180, 24);
             cmbRole.TabIndex = 10;
 
@@ -194,6 +195,7 @@ namespace DCSSMeetingScheduler
             cmbProgramOrDept.Items.AddRange(new object[] { "BSIT", "BSCS", "DCSS" });
             cmbProgramOrDept.Location = new Point(35, 329);
             cmbProgramOrDept.Name = "cmbProgramOrDept";
+            cmbProgramOrDept.SelectedIndex = 0;
             cmbProgramOrDept.Size = new Size(380, 24);
             cmbProgramOrDept.TabIndex = 14;
 

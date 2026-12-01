@@ -19,7 +19,7 @@ internal static class FacultyValidation
 
     internal static void ValidateRequestAction(string? currentStatus, string newStatus)
     {
-        string requiredStatus = newStatus == "Completed" ? "Approved" : "Pending";
+        string requiredStatus = newStatus is "Completed" or "Cancelled" ? "Approved" : "Pending";
         if (currentStatus != requiredStatus)
             throw new ValidationException($"Choose a {requiredStatus.ToLowerInvariant()} request to mark it as {newStatus.ToLowerInvariant()}.");
     }

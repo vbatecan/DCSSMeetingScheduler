@@ -16,9 +16,6 @@ public partial class StudentForm
     private Preferences saved = new();
     private void InitializeSettings()
     {
-        cmbDefaultTab.Items.Clear();
-        cmbDefaultTab.Items.AddRange(new object[] { "Home", "Request a Meeting", "Settings" });
-        cmbDefaultTab.DropDownStyle = ComboBoxStyle.DropDownList;
         try
         {
             if (loggedUser != null && File.Exists(SettingsFile))
@@ -33,11 +30,6 @@ public partial class StudentForm
         tabStudent.SelectedIndex = cmbDefaultTab.SelectedIndex;
         lblVersion.Text = "Version: " + Application.ProductVersion;
         lblLastLogin.Text = "Last Login: " + DateTime.Now.ToString("g");
-        chkEmailNotifications.Enabled = false;
-        chkEmailNotifications.Text = "Email notifications (service unavailable)";
-        chkConsultationReminders.Enabled = false;
-        chkConsultationReminders.Text = "Consultation reminders (service unavailable)";
-
     }
     private void btnSavePreferences_Click(object? sender, EventArgs e) => SaveSettings();
     private void btnResetPreferences_Click(object? sender, EventArgs e) => RestoreSettings();
