@@ -41,7 +41,13 @@ namespace DCSSMeetingScheduler.Admin
 
         private void UserForm_Load(object? sender, EventArgs e)
         {
-            if (isEditMode && userIdToUpdate > 0)
+            if (isEditMode && userIdToUpdate <= 0)
+            {
+                MessageBox.Show("Refresh the user list and select an account to edit.", "Choose an account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Close();
+                return;
+            }
+            if (isEditMode)
             {
                 try
                 {
@@ -81,16 +87,16 @@ namespace DCSSMeetingScheduler.Admin
                                 }
                                 else
                                 {
-                                    MessageBox.Show("User not found.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                    MessageBox.Show("This account is no longer available. Refresh the user list and select another account.", "Account unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                     Close();
                                 }
                             }
                         }
                     }
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    MessageBox.Show("Error loading user: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("We couldn't open this account. Check your connection and try again.", "Account unavailable", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     Close();
                 }
             }
@@ -112,79 +118,18 @@ namespace DCSSMeetingScheduler.Admin
         {
             lblErrorMessage.Text = "";
 
-            string firstName = txtFirstName.Text.Trim();
-            string lastName = txtLastName.Text.Trim();
-            string email = txtEmail.Text.Trim();
-            string password = txtPassword.Text.Trim();
-            string role = cmbRole.SelectedItem != null ? cmbRole.SelectedItem.ToString()! : "";
-            string idNumber = txtIdNumber.Text.Trim();
-            string programOrDept = txtProgramOrDept.Text.Trim();
             bool isActive = chkIsActive.Checked;
             bool mustChangePassword = chkMustChangePassword.Checked;
 
-            if (string.IsNullOrEmpty(firstName))
-            {
-                lblErrorMessage.Text = "Please enter the first name.";
-                txtFirstName.Focus();
-                return;
-            }
-
-            if (string.IsNullOrEmpty(lastName))
-            {
-                lblErrorMessage.Text = "Please enter the last name.";
-                txtLastName.Focus();
-                return;
-            }
-
-            if (string.IsNullOrEmpty(email))
-            {
-                lblErrorMessage.Text = "Please enter the UE email.";
-                txtEmail.Focus();
-                return;
-            }
-
-            if (!LoginUtils.ValidateEmail(email))
-            {
-                lblErrorMessage.Text = "Please enter a valid UE email address (e.g. name@ue.edu.ph).";
-                txtEmail.Focus();
-                return;
-            }
-
-            if (!isEditMode)
-            {
-                if (string.IsNullOrEmpty(password))
-                {
-                    lblErrorMessage.Text = "Please enter a password.";
-                    txtPassword.Focus();
-                    return;
-                }
-
-                if (!LoginUtils.ValidatePassword(password))
-                {
-                    lblErrorMessage.Text = "Password must be at least 6 characters long.";
-                    txtPassword.Focus();
-                    return;
-                }
-            }
-            else
-            {
-                if (!string.IsNullOrEmpty(password) && !LoginUtils.ValidatePassword(password))
-                {
-                    lblErrorMessage.Text = "New password must be at least 6 characters long.";
-                    txtPassword.Focus();
-                    return;
-                }
-            }
-
-            if (string.IsNullOrEmpty(role))
-            {
-                lblErrorMessage.Text = "Please select a user role.";
-                cmbRole.Focus();
-                return;
-            }
-
             try
             {
+                string firstName = ReadField(txtFirstName, value => AdminValidation.AccountName(value, "First name"));
+                string lastName = ReadField(txtLastName, value => AdminValidation.AccountName(value, "Last name"));
+                string email = ReadField(txtEmail, ValidationUtil.ValidateEmail);
+                string password = ReadField(txtPassword, value => AdminValidation.AccountPassword(value, isEditMode));
+                string role = ReadField(cmbRole, value => ValidationUtil.ValidateChoice(value, "Role", AdminValidation.Roles));
+                string idNumber = ReadField(txtIdNumber, AdminValidation.IdNumber);
+                string programOrDept = ReadField(txtProgramOrDept, AdminValidation.ProgramOrDepartment);
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
                     string checkQuery = "SELECT COUNT(*) FROM users WHERE ue_email = @email AND user_id != @id";
@@ -195,7 +140,7 @@ namespace DCSSMeetingScheduler.Admin
                         long count = Convert.ToInt64(checkCmd.ExecuteScalar());
                         if (count > 0)
                         {
-                            lblErrorMessage.Text = "A user with this UE email already exists.";
+                            lblErrorMessage.Text = "This UE email is already in use. Enter a different address.";
                             txtEmail.Focus();
                             return;
                         }
@@ -249,14 +194,36 @@ namespace DCSSMeetingScheduler.Admin
                         }
                         else
                         {
-                            lblErrorMessage.Text = isEditMode ? "No changes were made or user was not found." : "Failed to save user. Please try again.";
+                            lblErrorMessage.Text = isEditMode ? "Refresh the user list to check this account's current details." : "We couldn't save this account. Please try again.";
                         }
                     }
                 }
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                lblErrorMessage.Text = "Database Error: " + ex.Message;
+                lblErrorMessage.Text = ex.Message;
+            }
+            catch (MySqlException ex) when (ex.Number == 1062)
+            {
+                lblErrorMessage.Text = "This UE email is already in use. Enter a different address.";
+                txtEmail.Focus();
+            }
+            catch (Exception)
+            {
+                lblErrorMessage.Text = "We couldn't save the account. Check your connection and try again.";
+            }
+        }
+
+        private static string ReadField(Control field, Func<string, string> validate)
+        {
+            try
+            {
+                return validate(field.Text);
+            }
+            catch (ValidationException)
+            {
+                field.Focus();
+                throw;
             }
         }
 

@@ -51,8 +51,8 @@ namespace DCSSMeetingScheduler
                 reader.GetString("first_name"),
                 reader.GetString("last_name"),
                 Enum.Parse<UserRole>(reader.GetString("role")),
-                reader.GetString("id_number"),
-                reader.GetString("program_or_dept"),
+                reader.IsDBNull(reader.GetOrdinal("id_number")) ? string.Empty : reader.GetString("id_number"),
+                reader.IsDBNull(reader.GetOrdinal("program_or_dept")) ? string.Empty : reader.GetString("program_or_dept"),
                 reader.GetBoolean("is_active"),
                 reader.GetBoolean("must_change_password"),
                 reader.GetDateTime("created_at")

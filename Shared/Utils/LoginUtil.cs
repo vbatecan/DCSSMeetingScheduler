@@ -1,19 +1,32 @@
-using System.Text.RegularExpressions;
+using DCSSMeetingScheduler.Shared;
 
-namespace DCSSMeetingScheduler
+namespace DCSSMeetingScheduler;
+
+public class LoginUtils
 {
-    public class LoginUtils
+    public static bool ValidateEmail(string email)
     {
-        
-        public static bool ValidateEmail(string email)
+        try
         {
-            // Should be ue.edu.ph email address
-            return Regex.IsMatch(email, @"^[a-zA-Z0-9._%+-]+@ue\.edu\.ph$");
+            ValidationUtil.ValidateEmail(email);
+            return true;
         }
-
-        public static bool ValidatePassword(string password)
+        catch (ValidationException)
         {
-            return password.Length >= 6;
+            return false;
+        }
+    }
+
+    public static bool ValidatePassword(string password)
+    {
+        try
+        {
+            ValidationUtil.ValidatePassword(password, "Password", isNew: true);
+            return true;
+        }
+        catch (ValidationException)
+        {
+            return false;
         }
     }
 }

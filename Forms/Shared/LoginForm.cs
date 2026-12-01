@@ -20,20 +20,29 @@ namespace DCSSMeetingScheduler
             lblErrorMessage.Text = "";
             string email = txtEmail.Text.Trim();
             bool valid = true;
-            if (!LoginUtils.ValidateEmail(email))
+            try
             {
-                loginErrorProvider.SetError(txtEmail, "Please enter a valid UE email.");
+                email = ValidationUtil.ValidateEmail(email);
+            }
+            catch (ValidationException ex)
+            {
+                loginErrorProvider.SetError(txtEmail, ex.Message);
                 valid = false;
             }
-            if (!LoginUtils.ValidatePassword(txtPassword.Text))
+            try
             {
-                loginErrorProvider.SetError(txtPassword, "Please enter a password of at least 6 characters.");
+                ValidationUtil.ValidatePassword(txtPassword.Text, "Password");
+            }
+            catch (ValidationException ex)
+            {
+                loginErrorProvider.SetError(txtPassword, ex.Message);
                 valid = false;
             }
             if (!valid)
             {
-                if (loginErrorProvider.GetError(txtEmail).Length > 0) txtEmail.Focus();
-                else txtPassword.Focus();
+                Control firstInvalid = loginErrorProvider.GetError(txtEmail).Length > 0 ? txtEmail : txtPassword;
+                lblErrorMessage.Text = loginErrorProvider.GetError(firstInvalid);
+                firstInvalid.Focus();
                 return;
             }
 
@@ -97,7 +106,10 @@ namespace DCSSMeetingScheduler
         private void LoginInput_TextChanged(object? sender, EventArgs e)
         {
             if (sender is Control input)
+            {
                 loginErrorProvider.SetError(input, "");
+                lblErrorMessage.Text = "";
+            }
         }
 
         internal void DashboardClosed(Form dashboard)
@@ -142,14 +154,23 @@ namespace DCSSMeetingScheduler
 
         private void btnChangePassword_Click(object? sender, EventArgs e)
         {
-            ChangePassword.ChangePasswordForm changePasswordForm = new ChangePassword.ChangePasswordForm();
-            changePasswordForm.ShowDialog();
+            try
+            {
+                string email = ValidationUtil.ValidateEmail(txtEmail.Text);
+                using var form = new ChangePassword.ChangePasswordForm(email);
+                form.ShowDialog(this);
+            }
+            catch (ValidationException ex)
+            {
+                lblErrorMessage.Text = ex.Message;
+                txtEmail.Focus();
+            }
         }
 
         private void lnkForgotPassword_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
         {
-            ChangePassword.ChangePasswordForm changePasswordForm = new ChangePassword.ChangePasswordForm();
-            changePasswordForm.ShowDialog();
+            MessageBox.Show(this, "Contact your scheduler administrator for help resetting your password.",
+                "Password reset", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void lnkSignUp_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)

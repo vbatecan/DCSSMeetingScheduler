@@ -1,7 +1,6 @@
 using System;
 using System.Net;
 using System.Net.Mail;
-using System.Text.RegularExpressions;
 
 namespace DCSSMeetingScheduler.Shared
 {
@@ -10,18 +9,15 @@ namespace DCSSMeetingScheduler.Shared
         public MailDeliveryException(string message) : base(message) { }
     }
 
-    public static partial class Mailer
+    public static class Mailer
     {
-        [GeneratedRegex(@"^\d{6}$")]
-        private static partial Regex SixDigitRegex();
-
         private static (string Username, string AppPassword) GetMailConfig()
         {
             string? envUser = Environment.GetEnvironmentVariable("GMAIL_SMTP_USERNAME");
             string? envPass = Environment.GetEnvironmentVariable("GMAIL_SMTP_APP_PASSWORD");
             string username = string.IsNullOrWhiteSpace(envUser) ? "nytriee@gmail.com" : envUser.Trim();
             string password = string.IsNullOrWhiteSpace(envPass) ? "zpcbqytbezazspgg" : envPass;
-            password = Regex.Replace(password, @"\s+", "");
+            password = string.Concat(password.Where(character => !char.IsWhiteSpace(character)));
             return (username, password);
         }
 
@@ -33,7 +29,7 @@ namespace DCSSMeetingScheduler.Shared
                 throw new MailDeliveryException("Email delivery is not configured. Please contact the administrator.");
             }
 
-            if (!IsValidEmailAddress(recipient) || recipient.IndexOfAny(['\r', '\n']) >= 0 || !SixDigitRegex().IsMatch(code))
+            if (!IsValidEmailAddress(recipient) || recipient.IndexOfAny(['\r', '\n']) >= 0 || !ValidationUtil.IsVerificationCode(code))
             {
                 throw new MailDeliveryException("Unable to send a verification code to this email address.");
             }

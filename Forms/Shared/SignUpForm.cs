@@ -45,10 +45,13 @@ namespace DCSSMeetingScheduler
             string password = txtPassword.Text;
             string confirmPassword = txtConfirmPassword.Text;
 
-            string errorMessage = SignUpUtil.ValidateSignUp(firstName, lastName, email, role, programOrDept, password, confirmPassword);
-            if (!string.IsNullOrEmpty(errorMessage))
+            try
             {
-                lblErrorMessage.Text = errorMessage;
+                AccountValidation.ValidateRegistration(firstName, lastName, email, role, idNumber, programOrDept, password, confirmPassword);
+            }
+            catch (ValidationException ex)
+            {
+                lblErrorMessage.Text = ex.Message;
                 return;
             }
 
@@ -108,9 +111,14 @@ namespace DCSSMeetingScheduler
                     }
                 }
             }
-            catch (Exception ex)
+            catch (MySqlException ex) when (ex.Number == 1062)
             {
-                lblErrorMessage.Text = "Database Error: " + ex.Message;
+                lblErrorMessage.Text = "This UE email already has an account. Sign in with it or enter another email.";
+                txtEmail.Focus();
+            }
+            catch (MySqlException)
+            {
+                lblErrorMessage.Text = "We couldn't create your account. Check your connection and try again.";
             }
         }
 

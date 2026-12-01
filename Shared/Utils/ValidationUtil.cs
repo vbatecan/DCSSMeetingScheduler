@@ -2,7 +2,6 @@ using System;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace DCSSMeetingScheduler.Shared
 {
@@ -11,23 +10,24 @@ namespace DCSSMeetingScheduler.Shared
         public ValidationException(string message) : base(message) { }
     }
 
-    public static partial class ValidationUtil
+    public static class ValidationUtil
     {
-        [GeneratedRegex(@"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]")]
-        private static partial Regex ControlCharRegex();
+        public static bool IsVerificationCode(string code)
+        {
+            return code.Length == 6 && code.All(char.IsAsciiDigit);
+        }
 
-        [GeneratedRegex(@"@ue\.edu\.ph$", RegexOptions.IgnoreCase)]
-        private static partial Regex UeDomainRegex();
-
-        [GeneratedRegex(@"^\d{6}$")]
-        private static partial Regex SixDigitRegex();
+        private static bool IsHiddenCharacter(char character)
+        {
+            return char.IsControl(character) && character != '\t' && character != '\n' && character != '\r';
+        }
 
         public static string ValidateText(string? raw, string label, int maxLength, bool required = true)
         {
             string value = raw ?? string.Empty;
-            if (ControlCharRegex().IsMatch(value))
+            if (value.Any(IsHiddenCharacter))
             {
-                throw new ValidationException($"{label} contains invalid characters.");
+                throw new ValidationException($"Remove hidden characters from the {label.ToLowerInvariant()} field and try again.");
             }
 
             value = value.Trim();
@@ -47,20 +47,16 @@ namespace DCSSMeetingScheduler.Shared
         public static string ValidateEmail(string? raw)
         {
             string email = ValidateText(raw, "UE email address", 100, required: true);
-            bool validFormat;
-            try
-            {
-                var addr = new MailAddress(email);
-                validFormat = addr.Address.Equals(email, StringComparison.OrdinalIgnoreCase);
-            }
-            catch (FormatException)
-            {
-                validFormat = false;
-            }
-
-            if (!validFormat || !UeDomainRegex().IsMatch(email))
+            if (email.Any(char.IsWhiteSpace) || !MailAddress.TryCreate(email, out var address)
+                || address.Address != email || !address.Host.Equals("ue.edu.ph", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ValidationException("Enter a valid UE email address ending in @ue.edu.ph.");
+            }
+
+            string username = address.User;
+            if (username.StartsWith('.') || username.EndsWith('.') || username.Contains(".."))
+            {
+                throw new ValidationException("Check the dots in your UE email address. Use a single dot between parts of your name.");
             }
 
             return email.ToLowerInvariant();
@@ -71,7 +67,7 @@ namespace DCSSMeetingScheduler.Shared
             string value = raw ?? string.Empty;
             if (value.IndexOf('\0') >= 0)
             {
-                throw new ValidationException($"{label} is invalid.");
+                throw new ValidationException($"Retype the {label.ToLowerInvariant()} field to remove hidden characters.");
             }
 
             if (value.Length == 0 || (isNew && (value.Length < 6 || string.IsNullOrWhiteSpace(value))))
@@ -111,8 +107,8 @@ namespace DCSSMeetingScheduler.Shared
         public static (string FirstName, string LastName) SplitFullName(string? raw)
         {
             string fullName = ValidateText(raw, "Full name", 101, required: true);
-            string[] parts = Regex.Split(fullName, @"\s+");
-            if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[1]))
+            string[] parts = fullName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2)
             {
                 throw new ValidationException("Please enter both your first and last name.");
             }
@@ -125,7 +121,7 @@ namespace DCSSMeetingScheduler.Shared
         public static string ValidateVerificationCode(string? raw)
         {
             string code = (raw ?? string.Empty).Trim();
-            if (!SixDigitRegex().IsMatch(code))
+            if (!IsVerificationCode(code))
             {
                 throw new ValidationException("Enter the six-digit code from your verification email.");
             }

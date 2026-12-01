@@ -7,7 +7,8 @@ namespace DCSSMeetingScheduler.ChangePassword
 {
     public partial class ChangePasswordForm : Form
     {
-        private int loggedInUserId = 1;
+        private readonly int loggedInUserId;
+        private readonly string? accountEmail;
 
         public ChangePasswordForm()
         {
@@ -18,6 +19,11 @@ namespace DCSSMeetingScheduler.ChangePassword
         {
             InitializeComponent();
             loggedInUserId = userId;
+        }
+
+        internal ChangePasswordForm(string email) : this()
+        {
+            accountEmail = email;
         }
 
         private void chkShowPassword_CheckedChanged(object? sender, EventArgs e)
@@ -43,34 +49,30 @@ namespace DCSSMeetingScheduler.ChangePassword
 
         private void btnChangePassword_Click(object? sender, EventArgs e)
         {
-            string currentPassword = txtCurrentPassword.Text.Trim();
-            string newPassword = txtNewPassword.Text.Trim();
-            string confirmPassword = txtConfirmPassword.Text.Trim();
-
-            if (currentPassword == "" || newPassword == "" || confirmPassword == "")
+            string currentPassword = txtCurrentPassword.Text;
+            string newPassword = txtNewPassword.Text;
+            if (loggedInUserId <= 0 && accountEmail == null)
             {
-                MessageBox.Show("Please fill in all fields.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (newPassword != confirmPassword)
-            {
-                MessageBox.Show("New password and confirm password do not match.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtConfirmPassword.Focus();
-                return;
-            }
-
-            if (currentPassword == newPassword)
-            {
-                MessageBox.Show("New password cannot be the same as your current password.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtNewPassword.Focus();
+                MessageBox.Show(this, "Return to sign-in and enter your UE email before changing your password.",
+                    "Choose an account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             try
             {
-                using (MySqlConnection conn = Connection.GetConnection())
+                AccountValidation.ValidatePasswordChange(currentPassword, newPassword, txtConfirmPassword.Text);
+                using var conn = Connection.GetConnection();
+                string accountCondition = accountEmail == null ? "user_id = @account" : "ue_email = @account";
+                using var cmd = new MySqlCommand(
+                    $"UPDATE users SET user_password = @new, must_change_password = 0 WHERE {accountCondition} AND is_active = 1 AND BINARY user_password = BINARY @current", conn);
+                cmd.Parameters.AddWithValue("@account", accountEmail == null ? (object)loggedInUserId : accountEmail);
+                cmd.Parameters.AddWithValue("@current", currentPassword);
+                cmd.Parameters.AddWithValue("@new", newPassword);
+                if (cmd.ExecuteNonQuery() != 1)
                 {
+                    lblErrorMessage.Text = "Check your account and current password, then try again.";
+                    txtCurrentPassword.Focus();
+                    return;
                 }
 
                 MessageBox.Show("Password changed successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -82,9 +84,14 @@ namespace DCSSMeetingScheduler.ChangePassword
                 this.DialogResult = DialogResult.OK;
                 this.Close();
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                MessageBox.Show("Database Error: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, "Check your password", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (MySqlException)
+            {
+                MessageBox.Show(this, "We couldn't update your password. Check your connection and try again.",
+                    "Password change unavailable", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

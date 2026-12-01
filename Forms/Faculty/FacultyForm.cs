@@ -27,9 +27,10 @@ namespace DCSSMeetingScheduler.Faculty
 
         private void Faculty_Load(object sender, EventArgs e)
         {
-            if (loggedInUser == null)
+            if (loggedInUser is not { UserId: > 0, IsActive: true, Role: UserRole.Faculty })
             {
-                MessageBox.Show("A faculty account is required to open this dashboard.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Sign in with an active faculty account to open this dashboard.", "Faculty sign-in required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                DialogResult = DialogResult.Retry;
                 Close();
                 return;
             }
@@ -38,6 +39,7 @@ namespace DCSSMeetingScheduler.Faculty
             LoadApplicationInfo();
             InitializePreferences();
             InitializeRequestFilters();
+            comboBox1.Items.AddRange(FacultyValidation.Days);
             InitializeRecentRequestsGrid();
             LoadAvailability();
             LoadRequests();
@@ -174,12 +176,12 @@ namespace DCSSMeetingScheduler.Faculty
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 recentRequestsMessage = "Unable to load meeting requests. Click Refresh to try again.";
                 dataGridView2.DataSource = null;
                 dataGridView2.Invalidate();
-                MessageBox.Show("Error loading recent meetings: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Your recent meetings could not be loaded. Check your connection and click Refresh.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -211,9 +213,9 @@ namespace DCSSMeetingScheduler.Faculty
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                MessageBox.Show("Error loading pending request notifications: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Your pending request count could not be loaded. Check your connection and click Refresh.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -241,57 +243,28 @@ namespace DCSSMeetingScheduler.Faculty
             }
             else if (btnEditProfile.Text == "Save Profile")
             {
-                string fullName = txtFacultyName.Text.Trim();
-                string department = txtDepartment.Text.Trim();
-
-                if (string.IsNullOrWhiteSpace(fullName))
-                {
-                    MessageBox.Show("Please enter your name.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    txtFacultyName.Focus();
-                    return;
-                }
-
-                if (string.IsNullOrWhiteSpace(department))
-                {
-                    MessageBox.Show("Please enter your department.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    txtDepartment.Focus();
-                    return;
-                }
-
-                string firstName = fullName;
-                string lastName = "";
-
-                int spaceIndex = fullName.IndexOf(' ');
-                if (spaceIndex > 0)
-                {
-                    firstName = fullName.Substring(0, spaceIndex);
-                    lastName = fullName.Substring(spaceIndex + 1).Trim();
-                }
+                if (loggedInUser == null) return;
 
                 try
                 {
-                    if (loggedInUser != null)
+                    var (firstName, lastName) = ValidationUtil.SplitFullName(txtFacultyName.Text);
+                    string department = ValidationUtil.ValidateText(txtDepartment.Text, "Department", 50);
+                    using var conn = Connection.GetConnection();
+                    using var cmd = new MySqlCommand("UPDATE users SET first_name = @firstName, last_name = @lastName, program_or_dept = @department WHERE user_id = @userId AND is_active = 1", conn);
+                    cmd.Parameters.AddWithValue("@firstName", firstName);
+                    cmd.Parameters.AddWithValue("@lastName", lastName);
+                    cmd.Parameters.AddWithValue("@department", department);
+                    cmd.Parameters.AddWithValue("@userId", loggedInUser.UserId);
+                    if (cmd.ExecuteNonQuery() != 1)
                     {
-                        using (MySqlConnection conn = Connection.GetConnection())
-                        {
-                            string updateQuery = "UPDATE users SET first_name = @firstName, last_name = @lastName, program_or_dept = @department WHERE user_id = @userId";
-
-                            using (MySqlCommand cmd = new MySqlCommand(updateQuery, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@firstName", firstName);
-                                cmd.Parameters.AddWithValue("@lastName", lastName);
-                                cmd.Parameters.AddWithValue("@department", department);
-                                cmd.Parameters.AddWithValue("@userId", loggedInUser.UserId);
-
-                                cmd.ExecuteNonQuery();
-                            }
-                        }
-
-                        loggedInUser.FirstName = firstName;
-                        loggedInUser.LastName = lastName;
-                        loggedInUser.ProgramOrDept = department;
+                        MessageBox.Show("Your account is no longer available. Sign in again before editing your profile.", "Profile unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
                     }
 
+                    loggedInUser.FirstName = firstName;
+                    loggedInUser.LastName = lastName;
+                    loggedInUser.ProgramOrDept = department;
+                    LoadFacultyProfile();
                     txtFacultyName.ReadOnly = true;
                     txtDepartment.ReadOnly = true;
 
@@ -300,85 +273,54 @@ namespace DCSSMeetingScheduler.Faculty
 
                     MessageBox.Show("Profile updated successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
-                catch (Exception ex)
+                catch (ValidationException ex)
                 {
-                    MessageBox.Show("Error updating profile: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(ex.Message, "Check your entry", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                catch (Exception)
+                {
+                    MessageBox.Show("Your profile could not be saved. Check your connection and try saving again.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
         }
 
         private void btnChangePassword_Click(object sender, EventArgs e)
         {
-            string currentPassword = txtCurrentPassword.Text;
-            string newPassword = txtNewPassword.Text;
-            string confirmPassword = txtConfirmPassword.Text;
-
-            if (string.IsNullOrWhiteSpace(currentPassword) ||
-                string.IsNullOrWhiteSpace(newPassword) ||
-                string.IsNullOrWhiteSpace(confirmPassword))
-            {
-                MessageBox.Show("Please fill in all password fields.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (loggedInUser != null && currentPassword != loggedInUser.UserPassword)
-            {
-                MessageBox.Show("Current password is incorrect.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                txtCurrentPassword.Focus();
-                return;
-            }
-
-            if (newPassword.Length < 6)
-            {
-                MessageBox.Show("New password must be at least 6 characters long.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtNewPassword.Focus();
-                return;
-            }
-
-            if (newPassword == currentPassword)
-            {
-                MessageBox.Show("New password cannot be the same as your current password.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtNewPassword.Focus();
-                return;
-            }
-
-            if (newPassword != confirmPassword)
-            {
-                MessageBox.Show("New password and confirm password do not match.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtConfirmPassword.Focus();
-                return;
-            }
+            if (loggedInUser == null) return;
 
             try
             {
-                if (loggedInUser != null)
+                string currentPassword = txtCurrentPassword.Text;
+                string newPassword = txtNewPassword.Text;
+                AccountValidation.ValidatePasswordChange(currentPassword, newPassword, txtConfirmPassword.Text);
+
+                using var conn = Connection.GetConnection();
+                using var cmd = new MySqlCommand("UPDATE users SET user_password = @password, must_change_password = 0 WHERE user_id = @userId AND is_active = 1 AND BINARY user_password = BINARY @current", conn);
+                cmd.Parameters.AddWithValue("@password", newPassword);
+                cmd.Parameters.AddWithValue("@current", currentPassword);
+                cmd.Parameters.AddWithValue("@userId", loggedInUser.UserId);
+                if (cmd.ExecuteNonQuery() != 1)
                 {
-                    using (MySqlConnection conn = Connection.GetConnection())
-                    {
-                        string updatePasswordQuery = "UPDATE users SET user_password = @password, must_change_password = 0 WHERE user_id = @userId";
-
-                        using (MySqlCommand cmd = new MySqlCommand(updatePasswordQuery, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@password", newPassword);
-                            cmd.Parameters.AddWithValue("@userId", loggedInUser.UserId);
-
-                            cmd.ExecuteNonQuery();
-                        }
-                    }
-
-                    loggedInUser.UserPassword = newPassword;
-                    loggedInUser.MustChangePassword = false;
+                    MessageBox.Show("Check your current password and try again. If your account has changed, sign in again.", "Password unchanged", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtCurrentPassword.Focus();
+                    return;
                 }
 
+                loggedInUser.UserPassword = newPassword;
+                loggedInUser.MustChangePassword = false;
                 MessageBox.Show("Password changed successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                 txtCurrentPassword.Clear();
                 txtNewPassword.Clear();
                 txtConfirmPassword.Clear();
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                MessageBox.Show("Database Error: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "Check your entry", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Your password change could not be confirmed. Check your connection before trying again.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -417,11 +359,14 @@ namespace DCSSMeetingScheduler.Faculty
 
         private void btnSavePreferences_Click(object sender, EventArgs e)
         {
-            if (cmbDefaultTab.SelectedIndex >= 0)
+            if (cmbDefaultTab.SelectedIndex < 0 || cmbDefaultTab.SelectedIndex >= tabFaculty.TabCount)
             {
-                defaultTabIndex = cmbDefaultTab.SelectedIndex;
-                tabFaculty.SelectedIndex = defaultTabIndex;
+                MessageBox.Show("Choose the tab you want to see when you open the faculty dashboard.", "Choose a default tab", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbDefaultTab.Focus();
+                return;
             }
+            defaultTabIndex = cmbDefaultTab.SelectedIndex;
+            tabFaculty.SelectedIndex = defaultTabIndex;
 
             grpRecentMeet.Visible = chkShowRecentRequestDashboard.Checked;
             dataGridView2.Visible = chkShowRecentRequestDashboard.Checked;
@@ -462,15 +407,9 @@ namespace DCSSMeetingScheduler.Faculty
         {
             comboBox2.DropDownStyle = ComboBoxStyle.DropDownList;
             comboBox2.Items.Clear();
-            comboBox2.Items.Add("All");
-            comboBox2.Items.Add("Pending");
-            comboBox2.Items.Add("Approved");
-            comboBox2.Items.Add("Declined");
-            comboBox2.Items.Add("Completed");
-            comboBox2.Items.Add("Cancelled");
+            comboBox2.Items.AddRange(FacultyValidation.StatusFilters);
             comboBox2.SelectedIndex = 0;
 
-            button2.Click += button2_Click;
             button3.Click += button3_Click;
             button4.Click += button4_Click;
             btnRefresh.Click += btnRefresh_Click;
@@ -485,11 +424,10 @@ namespace DCSSMeetingScheduler.Faculty
                 return;
             }
 
-            string search = textBox3.Text.Trim();
-            string statusFilter = comboBox2.SelectedItem != null ? comboBox2.SelectedItem.ToString()! : "All";
-
             try
             {
+                string search = ValidationUtil.ValidateText(textBox3.Text, "Request search", textBox3.MaxLength, required: false);
+                string statusFilter = ValidationUtil.ValidateChoice(comboBox2.SelectedItem as string, "request status", FacultyValidation.StatusFilters);
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
                     string query = "SELECT a.appointment_id, " +
@@ -549,9 +487,13 @@ namespace DCSSMeetingScheduler.Faculty
 
                 UpdateDashboardCounts();
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                MessageBox.Show("Error loading requests: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "Check your entry", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Your meeting requests could not be loaded. Check your connection and click Refresh.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -605,23 +547,35 @@ namespace DCSSMeetingScheduler.Faculty
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                MessageBox.Show("Error loading dashboard counts: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Your dashboard totals could not be loaded. Check your connection and click Refresh.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
-        private int GetSelectedRequestId()
+        private void ConfirmRequestAction(string status, string question)
         {
-            DataGridView grid = tabFaculty.SelectedTab == tabHome ? dataGridView2 : Requests;
-            string idColumn = grid == dataGridView2 ? "request_id" : "Req_ID";
-            if (grid.CurrentRow != null &&
-                int.TryParse(grid.CurrentRow.Cells[idColumn].Value?.ToString(), out int id))
+            var row = Requests.CurrentRow;
+            if (row == null || !int.TryParse(row.Cells["Req_ID"].Value?.ToString(), out int id) || id <= 0)
             {
-                return id;
+                MessageBox.Show("Select a meeting request from the list first.", "Choose a request", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
             }
 
-            return -1;
+            try
+            {
+                FacultyValidation.ValidateRequestAction(row.Cells["Stat"].Value?.ToString(), status);
+            }
+            catch (ValidationException ex)
+            {
+                MessageBox.Show(ex.Message, "Choose another request", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (MessageBox.Show(question, "Update meeting request", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                UpdateRequestStatus(id, status);
+            }
         }
 
         private void UpdateRequestStatus(int appointmentId, string status)
@@ -648,7 +602,13 @@ namespace DCSSMeetingScheduler.Faculty
                         cmd.Parameters.AddWithValue("@expectedStatus", expectedStatus);
                         if (cmd.ExecuteNonQuery() != 1)
                         {
-                            MessageBox.Show("This request may have changed, started, or not yet ended. Refresh the list before trying again.", "Request Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            string message = status switch
+                            {
+                                "Approved" => "Only pending meetings that have not started can be approved.",
+                                "Completed" => "Only approved meetings that have ended can be marked complete.",
+                                _ => "Only pending requests can be declined."
+                            };
+                            MessageBox.Show($"{message} The list will refresh so you can check this request.", "Request unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             LoadRequests();
                             LoadHomePage();
                             return;
@@ -660,58 +620,25 @@ namespace DCSSMeetingScheduler.Faculty
                 LoadRequests();
                 LoadHomePage();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                MessageBox.Show("Error updating request: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("The request update could not be confirmed. Refresh the list to check its status.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
         private void button2_Click(object? sender, EventArgs e)
         {
-            int id = GetSelectedRequestId();
-            if (id == -1)
-            {
-                MessageBox.Show("Please select a request first.", "Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            DialogResult result = MessageBox.Show("Are you sure you want to approve this request?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (result == DialogResult.Yes)
-            {
-                UpdateRequestStatus(id, "Approved");
-            }
+            ConfirmRequestAction("Approved", "Approve this meeting request?");
         }
 
         private void button3_Click(object? sender, EventArgs e)
         {
-            int id = GetSelectedRequestId();
-            if (id == -1)
-            {
-                MessageBox.Show("Please select a request first.", "Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            DialogResult result = MessageBox.Show("Are you sure you want to decline this request?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (result == DialogResult.Yes)
-            {
-                UpdateRequestStatus(id, "Declined");
-            }
+            ConfirmRequestAction("Declined", "Decline this meeting request?");
         }
 
         private void button4_Click(object? sender, EventArgs e)
         {
-            int id = GetSelectedRequestId();
-            if (id == -1)
-            {
-                MessageBox.Show("Please select a request first.", "Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            DialogResult result = MessageBox.Show("Mark this meeting as completed?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (result == DialogResult.Yes)
-            {
-                UpdateRequestStatus(id, "Completed");
-            }
+            ConfirmRequestAction("Completed", "Mark this meeting as completed?");
         }
 
         private void textBox3_TextChanged(object? sender, EventArgs e)
@@ -744,6 +671,7 @@ namespace DCSSMeetingScheduler.Faculty
 
             try
             {
+                search = ValidationUtil.ValidateText(search, "Availability search", textBox2.MaxLength, required: false);
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
                     string query = "SELECT availability_id, " +
@@ -785,9 +713,13 @@ namespace DCSSMeetingScheduler.Faculty
                     }
                 }
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                MessageBox.Show("Error loading availability: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "Check your entry", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Your consultation hours could not be loaded. Check your connection and click Refresh.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -799,38 +731,29 @@ namespace DCSSMeetingScheduler.Faculty
                 return;
             }
 
-            if (comboBox1.SelectedIndex == -1 || comboBox1.SelectedItem == null)
-            {
-                MessageBox.Show("Please select a day of week.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                comboBox1.Focus();
-                return;
-            }
-
-            TimeSpan startTime = dateTimePicker1.Value.TimeOfDay;
-            TimeSpan endTime = dateTimePicker3.Value.TimeOfDay;
-
-            if (startTime >= endTime)
-            {
-                MessageBox.Show("Start time must be earlier than end time.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            string day = comboBox1.SelectedItem.ToString() ?? "";
-            string location = textBox1.Text.Trim();
-            if (location == "e.g Room 101, Online etc.")
-            {
-                location = "";
-            }
-
             try
             {
+                TimeSpan startTime = new(dateTimePicker1.Value.Hour, dateTimePicker1.Value.Minute, 0);
+                TimeSpan endTime = new(dateTimePicker3.Value.Hour, dateTimePicker3.Value.Minute, 0);
+                var (day, location) = FacultyValidation.ValidateHours(comboBox1.SelectedItem as string,
+                    startTime, endTime, textBox1.Text);
+
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
+                    using var transaction = conn.BeginTransaction(IsolationLevel.ReadCommitted);
+                    // Serialize overlapping-hour checks for this faculty member.
+                    using var lockFaculty = new MySqlCommand(
+                        "SELECT user_id FROM users WHERE user_id = @facultyId AND is_active = 1 FOR UPDATE",
+                        conn, transaction);
+                    lockFaculty.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
+                    if (lockFaculty.ExecuteScalar() == null)
+                        throw new ValidationException("Sign in with an active faculty account before saving consultation hours.");
+
                     const string overlapQuery = "SELECT COUNT(*) FROM faculty_availability " +
                                                 "WHERE faculty_id = @facultyId AND days = @days " +
                                                 "AND availability_id <> @availabilityId " +
                                                 "AND start_time < @endTime AND end_time > @startTime";
-                    using (MySqlCommand overlapCmd = new MySqlCommand(overlapQuery, conn))
+                    using (MySqlCommand overlapCmd = new MySqlCommand(overlapQuery, conn, transaction))
                     {
                         overlapCmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
                         overlapCmd.Parameters.AddWithValue("@days", day);
@@ -839,57 +762,42 @@ namespace DCSSMeetingScheduler.Faculty
                         overlapCmd.Parameters.AddWithValue("@endTime", endTime.ToString(@"hh\:mm\:ss"));
                         if (Convert.ToInt32(overlapCmd.ExecuteScalar()) > 0)
                         {
-                            MessageBox.Show("These consultation hours overlap another availability slot. Edit that slot or choose a different time.", "Overlapping Hours", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                            return;
+                            throw new ValidationException("These hours overlap an existing consultation slot. Edit that slot or choose a different time.");
                         }
                     }
 
-                    if (selectedAvailabilityId == -1)
-                    {
-                        string insertQuery = "INSERT INTO faculty_availability (faculty_id, days, start_time, end_time, location) " +
-                                             "VALUES (@facultyId, @days, @startTime, @endTime, @location)";
+                    bool adding = selectedAvailabilityId == -1;
+                    string query = adding
+                        ? "INSERT INTO faculty_availability (faculty_id, days, start_time, end_time, location) " +
+                          "VALUES (@facultyId, @days, @startTime, @endTime, @location)"
+                        : "UPDATE faculty_availability SET days = @days, start_time = @startTime, " +
+                          "end_time = @endTime, location = @location WHERE availability_id = @id AND faculty_id = @facultyId";
+                    using var cmd = new MySqlCommand(query, conn, transaction);
+                    cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
+                    cmd.Parameters.AddWithValue("@days", day);
+                    cmd.Parameters.AddWithValue("@startTime", startTime);
+                    cmd.Parameters.AddWithValue("@endTime", endTime);
+                    cmd.Parameters.AddWithValue("@location", location);
+                    if (!adding)
+                        cmd.Parameters.AddWithValue("@id", selectedAvailabilityId);
 
-                        using (MySqlCommand cmd = new MySqlCommand(insertQuery, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
-                            cmd.Parameters.AddWithValue("@days", day);
-                            cmd.Parameters.AddWithValue("@startTime", startTime.ToString(@"hh\:mm\:ss"));
-                            cmd.Parameters.AddWithValue("@endTime", endTime.ToString(@"hh\:mm\:ss"));
-                            cmd.Parameters.AddWithValue("@location", location);
+                    if (cmd.ExecuteNonQuery() != 1)
+                        throw new ValidationException("This consultation slot is no longer available. Refresh the list and select a current slot.");
 
-                            cmd.ExecuteNonQuery();
-                        }
-
-                        MessageBox.Show("Consultation hours added successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
-                    else
-                    {
-                        string updateQuery = "UPDATE faculty_availability " +
-                                             "SET days = @days, start_time = @startTime, end_time = @endTime, location = @location " +
-                                             "WHERE availability_id = @id AND faculty_id = @facultyId";
-
-                        using (MySqlCommand cmd = new MySqlCommand(updateQuery, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@days", day);
-                            cmd.Parameters.AddWithValue("@startTime", startTime.ToString(@"hh\:mm\:ss"));
-                            cmd.Parameters.AddWithValue("@endTime", endTime.ToString(@"hh\:mm\:ss"));
-                            cmd.Parameters.AddWithValue("@location", location);
-                            cmd.Parameters.AddWithValue("@id", selectedAvailabilityId);
-                            cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
-
-                            cmd.ExecuteNonQuery();
-                        }
-
-                        MessageBox.Show("Consultation hours updated successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
+                    transaction.Commit();
                 }
 
+                MessageBox.Show("Your consultation hours have been saved.", "Consultation hours", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 ClearAvailabilityInputs();
                 LoadAvailability();
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                MessageBox.Show("Error saving consultation hours: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "Check your entry", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("Your consultation hours could not be confirmed. Refresh the list before trying again.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -903,39 +811,42 @@ namespace DCSSMeetingScheduler.Faculty
             comboBox1.SelectedIndex = -1;
             dateTimePicker1.Value = DateTime.Today.AddHours(8);
             dateTimePicker3.Value = DateTime.Today.AddHours(9);
-            textBox1.Text = "  e.g Room 101, Online etc.";
+            textBox1.Clear();
             selectedAvailabilityId = -1;
             AddBTN.Text = "+ Add";
         }
 
         private void EditBTN_Click(object sender, EventArgs e)
         {
-            if (dataGridView1.CurrentRow == null || dataGridView1.CurrentRow.Index < 0)
+            var row = dataGridView1.CurrentRow;
+            if (row == null || !int.TryParse(row.Cells["availability_id"].Value?.ToString(), out int id) || id <= 0)
             {
-                MessageBox.Show("Please select an item to edit.", "Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Select a consultation slot from the list, then click Edit.", "Choose a slot", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
-            selectedAvailabilityId = Convert.ToInt32(dataGridView1.CurrentRow.Cells["availability_id"].Value);
-            string day = dataGridView1.CurrentRow.Cells["Day"].Value?.ToString() ?? "";
-            string startTimeStr = dataGridView1.CurrentRow.Cells["Start Time"].Value?.ToString() ?? "";
-            string endTimeStr = dataGridView1.CurrentRow.Cells["End Time"].Value?.ToString() ?? "";
-            string location = dataGridView1.CurrentRow.Cells["Location"].Value?.ToString() ?? "";
+            string day = row.Cells["Day"].Value?.ToString() ?? "";
+            string location = row.Cells["Location"].Value?.ToString() ?? "";
+            if (!comboBox1.Items.Contains(day) ||
+                !TryReadSlotTime(row.Cells["Start Time"], out var start) ||
+                !TryReadSlotTime(row.Cells["End Time"], out var end))
+            {
+                MessageBox.Show("The day or time for this slot could not be read. Refresh your hours and choose the slot again.", "Slot unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
+            selectedAvailabilityId = id;
             comboBox1.SelectedItem = day;
-
-            if (DateTime.TryParse(startTimeStr, out DateTime sTime))
-            {
-                dateTimePicker1.Value = sTime;
-            }
-
-            if (DateTime.TryParse(endTimeStr, out DateTime eTime))
-            {
-                dateTimePicker3.Value = eTime;
-            }
-
+            dateTimePicker1.Value = start;
+            dateTimePicker3.Value = end;
             textBox1.Text = location;
             AddBTN.Text = "Save";
+        }
+
+        private static bool TryReadSlotTime(DataGridViewCell cell, out DateTime time)
+        {
+            return DateTime.TryParseExact(cell.Value?.ToString(), "hh:mm tt",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out time);
         }
 
         private void DeleteBTN_Click(object sender, EventArgs e)
@@ -946,9 +857,10 @@ namespace DCSSMeetingScheduler.Faculty
                 return;
             }
 
-            if (dataGridView1.CurrentRow == null || dataGridView1.CurrentRow.Index < 0)
+            var row = dataGridView1.CurrentRow;
+            if (row == null || !int.TryParse(row.Cells["availability_id"].Value?.ToString(), out int id) || id <= 0)
             {
-                MessageBox.Show("Please select an item to delete.", "Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Select a consultation slot from the list, then click Delete.", "Choose a slot", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -961,8 +873,6 @@ namespace DCSSMeetingScheduler.Faculty
 
             if (result == DialogResult.Yes)
             {
-                int id = Convert.ToInt32(dataGridView1.CurrentRow.Cells["availability_id"].Value);
-
                 try
                 {
                     using (MySqlConnection conn = Connection.GetConnection())
@@ -974,7 +884,11 @@ namespace DCSSMeetingScheduler.Faculty
                             cmd.Parameters.AddWithValue("@id", id);
                             cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
 
-                            cmd.ExecuteNonQuery();
+                            if (cmd.ExecuteNonQuery() != 1)
+                            {
+                                MessageBox.Show("This consultation slot has already been removed. Refresh the list to see your current hours.", "Slot unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                return;
+                            }
                         }
                     }
 
@@ -983,9 +897,9 @@ namespace DCSSMeetingScheduler.Faculty
                     ClearAvailabilityInputs();
                     LoadAvailability();
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    MessageBox.Show("Error deleting schedule: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("The deletion could not be confirmed. Refresh your consultation hours before trying again.", "Faculty dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
         }
@@ -1037,11 +951,6 @@ namespace DCSSMeetingScheduler.Faculty
         private void tabHome_Click(object sender, EventArgs e)
         {
             LoadHomePage();
-        }
-
-        private void button2_Click_1(object sender, EventArgs e)
-        {
-            button2_Click(sender, e);
         }
 
         private void pnlHeader_Paint(object sender, PaintEventArgs e)

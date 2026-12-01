@@ -12,14 +12,17 @@ namespace DCSSMeetingScheduler.Admin {
     public partial class AdminForm : Form
     {
 
+        private bool resettingFilters;
+        private readonly User? signedInUser;
+
         public AdminForm()
         {
             InitializeComponent();
         }
 
-        public AdminForm(User user)
+        public AdminForm(User user) : this()
         {
-            InitializeComponent();
+            signedInUser = user;
             if (user != null)
             {
                 lblGreeting.Text = "Welcome " + user.FirstName + " " + user.LastName;
@@ -28,9 +31,17 @@ namespace DCSSMeetingScheduler.Admin {
 
         private void AdminForm_Load(object sender, EventArgs e)
         {
+            if (signedInUser == null || signedInUser.UserId <= 0 || !signedInUser.IsActive || signedInUser.Role != UserRole.Admin)
+            {
+                MessageBox.Show(this, "Sign in with an active administrator account to manage users and appointments.",
+                    "Administrator sign-in required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                DialogResult = DialogResult.Retry;
+                Close();
+                return;
+            }
+
             cmbFilterStatus.SelectedIndex = 0;
             LoadDashboardStatistics();
-            LoadAppointments();
             LoadUsers();
         }
 
@@ -69,16 +80,20 @@ namespace DCSSMeetingScheduler.Admin {
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                MessageBox.Show("Error loading statistics: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("We couldn't load the dashboard totals. Check your connection and click Refresh.", "Dashboard unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
-        private void LoadAppointments(string searchKeyword = "", string statusFilter = "All")
+        private void LoadAppointments()
         {
+            if (!TryReadSearch(txtSearchAppointment, out string searchKeyword))
+                return;
+
             try
             {
+                string statusFilter = ValidationUtil.ValidateChoice(cmbFilterStatus.Text, "Appointment status", AdminValidation.AppointmentStatuses);
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
                     string query = "SELECT a.appointment_id AS 'ID', " +
@@ -126,32 +141,32 @@ namespace DCSSMeetingScheduler.Admin {
                     }
                 }
             }
-            catch (Exception ex)
+            catch (ValidationException ex)
             {
-                MessageBox.Show("Error loading appointments: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "Choose an appointment status", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbFilterStatus.Focus();
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("We couldn't load the appointments. Check your connection and click Refresh.", "Appointments unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
         private void btnRefreshHome_Click(object sender, EventArgs e)
         {
             LoadDashboardStatistics();
-            string selectedStatus = cmbFilterStatus.SelectedItem != null ? cmbFilterStatus.SelectedItem.ToString()! : "All";
-            string searchKeyword = txtSearchAppointment.Text.Trim();
-            LoadAppointments(searchKeyword, selectedStatus);
+            LoadAppointments();
         }
 
         private void cmbFilterStatus_SelectedIndexChanged(object sender, EventArgs e)
         {
-            string selectedStatus = cmbFilterStatus.SelectedItem != null ? cmbFilterStatus.SelectedItem.ToString()! : "All";
-            string searchKeyword = txtSearchAppointment.Text.Trim();
-            LoadAppointments(searchKeyword, selectedStatus);
+            if (!resettingFilters)
+                LoadAppointments();
         }
 
         private void btnSearchAppointment_Click(object sender, EventArgs e)
         {
-            string selectedStatus = cmbFilterStatus.SelectedItem != null ? cmbFilterStatus.SelectedItem.ToString()! : "All";
-            string searchKeyword = txtSearchAppointment.Text.Trim();
-            LoadAppointments(searchKeyword, selectedStatus);
+            LoadAppointments();
         }
 
         private void txtSearchAppointment_KeyDown(object sender, KeyEventArgs e)
@@ -165,18 +180,19 @@ namespace DCSSMeetingScheduler.Admin {
 
         private void txtSearchAppointment_TextChanged(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(txtSearchAppointment.Text))
+            if (!resettingFilters && string.IsNullOrWhiteSpace(txtSearchAppointment.Text))
             {
-                string selectedStatus = cmbFilterStatus.SelectedItem != null ? cmbFilterStatus.SelectedItem.ToString()! : "All";
-                LoadAppointments("", selectedStatus);
+                LoadAppointments();
             }
         }
 
         private void btnResetAppointmentFilter_Click(object sender, EventArgs e)
         {
-            txtSearchAppointment.Text = "";
+            resettingFilters = true;
+            txtSearchAppointment.Clear();
             cmbFilterStatus.SelectedIndex = 0;
-            LoadAppointments("", "All");
+            resettingFilters = false;
+            LoadAppointments();
         }
 
         private void tabControl1_SelectedIndexChanged(object sender, EventArgs e)
@@ -184,9 +200,7 @@ namespace DCSSMeetingScheduler.Admin {
             if (tabControl1.SelectedTab == tabHome)
             {
                 LoadDashboardStatistics();
-                string selectedStatus = cmbFilterStatus.SelectedItem != null ? cmbFilterStatus.SelectedItem.ToString()! : "All";
-                string searchKeyword = txtSearchAppointment.Text.Trim();
-                LoadAppointments(searchKeyword, selectedStatus);
+                LoadAppointments();
             }
             else if (tabControl1.SelectedTab == tabUsers)
             {
@@ -194,8 +208,11 @@ namespace DCSSMeetingScheduler.Admin {
             }
         }
 
-        private void LoadUsers(string searchKeyword = "")
+        private void LoadUsers()
         {
+            if (!TryReadSearch(txtSearchName, out string searchKeyword))
+                return;
+
             try
             {
                 using (MySqlConnection conn = Connection.GetConnection())
@@ -223,16 +240,31 @@ namespace DCSSMeetingScheduler.Admin {
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                MessageBox.Show("Error loading users: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("We couldn't load the accounts. Check your connection and click Refresh.", "User list unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private static bool TryReadSearch(TextBox searchBox, out string searchKeyword)
+        {
+            try
+            {
+                searchKeyword = AdminValidation.Search(searchBox.Text);
+                return true;
+            }
+            catch (ValidationException ex)
+            {
+                searchKeyword = "";
+                MessageBox.Show(ex.Message, "Check the search text", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                searchBox.Focus();
+                return false;
             }
         }
 
         private void btnSearch_Click(object sender, EventArgs e)
         {
-            string searchKeyword = txtSearchName.Text.Trim();
-            LoadUsers(searchKeyword);
+            LoadUsers();
         }
 
         private void txtSearchName_KeyDown(object sender, KeyEventArgs e)
@@ -254,14 +286,11 @@ namespace DCSSMeetingScheduler.Admin {
 
         private void btnDelete_Click(object sender, EventArgs e)
         {
-            if (dgvUsers.CurrentRow == null || dgvUsers.CurrentRow.Index < 0)
-            {
-                MessageBox.Show("Please select a user to delete.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!TryGetSelectedUser("delete", out int userId))
                 return;
-            }
 
-            int userId = Convert.ToInt32(dgvUsers.CurrentRow.Cells["user_id"].Value);
-            DialogResult confirmResult = MessageBox.Show("Are you sure you want to delete this user?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            string email = Convert.ToString(dgvUsers.SelectedRows[0].Cells["ue_email"].Value) ?? "";
+            DialogResult confirmResult = MessageBox.Show($"Delete the account for {email}? This permanently removes the account and any saved availability.", "Delete account", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (confirmResult == DialogResult.Yes)
             {
                 try
@@ -272,28 +301,45 @@ namespace DCSSMeetingScheduler.Admin {
                         using (MySqlCommand cmd = new MySqlCommand(query, conn))
                         {
                             cmd.Parameters.AddWithValue("@id", userId);
-                            cmd.ExecuteNonQuery();
+                            if (cmd.ExecuteNonQuery() == 0)
+                            {
+                                MessageBox.Show("This account was already removed. Check the refreshed list.", "Account unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                LoadUsers();
+                                return;
+                            }
                         }
                     }
                     MessageBox.Show("User deleted successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     LoadUsers();
                 }
-                catch (Exception ex)
+                catch (MySqlException ex) when (ex.Number == 1451)
                 {
-                    MessageBox.Show("Error deleting user: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("This account has linked records. To block access, edit the account and clear the Active Account checkbox.", "Account in use", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                catch (Exception)
+                {
+                    MessageBox.Show("We couldn't confirm the deletion. Check your connection and refresh the list before trying again.", "Delete account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
         }
 
+        private bool TryGetSelectedUser(string action, out int userId)
+        {
+            userId = 0;
+            if (dgvUsers.SelectedRows.Count == 1 && dgvUsers.Columns.Contains("user_id") &&
+                AdminValidation.TryGetUserId(dgvUsers.SelectedRows[0].Cells["user_id"].Value, out userId))
+                return true;
+
+            MessageBox.Show($"Select the account you want to {action} in the user list.", "Choose an account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            dgvUsers.Focus();
+            return false;
+        }
+
         private void btnUpdate_Click(object sender, EventArgs e)
         {
-            if (dgvUsers.CurrentRow == null || dgvUsers.CurrentRow.Index < 0)
-            {
-                MessageBox.Show("Please select a user to update.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!TryGetSelectedUser("edit", out int userId))
                 return;
-            }
 
-            int userId = Convert.ToInt32(dgvUsers.CurrentRow.Cells["user_id"].Value);
             UserForm userForm = new UserForm(userId);
             DialogResult result = userForm.ShowDialog();
             if (result == DialogResult.OK)
@@ -320,6 +366,8 @@ namespace DCSSMeetingScheduler.Admin {
 
         private void btnLogout_Click(object sender, EventArgs e)
         {
+            if (MessageBox.Show("Log out and return to the sign-in screen?", "Log out", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
             DialogResult = DialogResult.Retry;
             Close();
         }

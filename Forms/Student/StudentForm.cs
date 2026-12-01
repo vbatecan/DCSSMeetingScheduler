@@ -18,20 +18,11 @@ namespace DCSSMeetingScheduler.Forms.Student
         }
 
         private void Student_Load(object sender, EventArgs e) {
-            if (loggedUser == null) {
-                try {
-                    using (MySqlConnection conn = Connection.GetConnection()) {
-                        string query = "SELECT * FROM users WHERE role = 'Student' LIMIT 1";
-                        using (MySqlCommand cmd = new MySqlCommand(query, conn)) {
-                            using (MySqlDataReader reader = cmd.ExecuteReader()) {
-                                if (reader.Read()) {
-                                    loggedUser = User.FromReader(reader);
-                                }
-                            }
-                        }
-                    }
-                } catch {
-                }
+            if (loggedUser == null || loggedUser.UserId <= 0 || !loggedUser.IsActive || loggedUser.Role != UserRole.Student) {
+                MessageBox.Show("Please sign in with an active student account to open the student dashboard.", "Sign in required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                DialogResult = DialogResult.Retry;
+                Close();
+                return;
             }
 
             dtpMeetingDate.MinDate = DateTime.Today;
@@ -68,8 +59,8 @@ namespace DCSSMeetingScheduler.Forms.Student
                         }
                     }
                 }
-            } catch (Exception ex) {
-                MessageBox.Show("Error loading statistics: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } catch (Exception) {
+                MessageBox.Show("Your meeting totals could not be loaded. Check your connection and refresh the dashboard.", "Dashboard totals", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -105,7 +96,7 @@ namespace DCSSMeetingScheduler.Forms.Student
                             }
 
                             if (unreadCount > 0) {
-                                pnlNotification.Visible = true;
+                                pnlNotification.Visible = saved.Status;
                                 btnMarkAsRead.Enabled = true;
 
                                 if (unreadCount == 1) {
@@ -124,8 +115,10 @@ namespace DCSSMeetingScheduler.Forms.Student
                         }
                     }
                 }
-            } catch {
-                pnlNotification.Visible = false;
+            } catch (MySqlException) {
+                lblNotification.Text = "Meeting updates could not be loaded. Check your connection and click Refresh.";
+                pnlNotification.Visible = saved.Status;
+                btnMarkAsRead.Enabled = false;
             }
         }
 
@@ -140,14 +133,14 @@ namespace DCSSMeetingScheduler.Forms.Student
                     string updateQuery = "UPDATE appointments SET is_student_notified = 1 WHERE student_id = @StudentId AND is_student_notified = 0";
                     using (MySqlCommand cmd = new MySqlCommand(updateQuery, conn)) {
                         cmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
-                        cmd.ExecuteNonQuery();
+                        int count = cmd.ExecuteNonQuery();
+                        MessageBox.Show(count == 0 ? "You have no unread meeting updates." : "Notifications marked as read.", "Notifications", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                 }
 
                 LoadNotifications();
-                MessageBox.Show("Notifications marked as read.", "Notifications", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            } catch (Exception ex) {
-                MessageBox.Show("Error updating notifications: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } catch (Exception) {
+                MessageBox.Show("Your notifications could not be updated. Check your connection and try again.", "Notifications", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -180,8 +173,8 @@ namespace DCSSMeetingScheduler.Forms.Student
                         }
                     }
                 }
-            } catch (Exception ex) {
-                MessageBox.Show("Error loading meeting requests: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } catch (Exception) {
+                MessageBox.Show("Your meeting requests could not be loaded. Check your connection and click Refresh.", "Meeting requests", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -193,33 +186,20 @@ namespace DCSSMeetingScheduler.Forms.Student
             }
 
             DataGridViewRow? selectedRow = dgvMyRequests.CurrentRow;
-            if (selectedRow == null || selectedRow.Index < 0) {
+            if (selectedRow == null || selectedRow.IsNewRow) {
                 MessageBox.Show("Please select a meeting request to cancel.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            DataGridViewCell? requestIdCell = selectedRow.Cells["request_id"];
-            if (requestIdCell == null || requestIdCell.Value == null) {
-                MessageBox.Show("Invalid request selection.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-            int appointmentId = Convert.ToInt32(requestIdCell.Value);
-
-            DataGridViewCell? statusCell = selectedRow.Cells["status"];
-            string currentStatus = statusCell != null && statusCell.Value != null ? statusCell.Value.ToString()! : "";
-
-            if (currentStatus == "Cancelled") {
-                MessageBox.Show("This meeting request has already been cancelled.", "Cannot Cancel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!int.TryParse(selectedRow.Cells["request_id"].Value?.ToString(), out int appointmentId) || appointmentId <= 0) {
+                MessageBox.Show("Refresh the list, then select the meeting you want to cancel.", "Select a request", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            if (currentStatus == "Completed") {
-                MessageBox.Show("Completed meetings cannot be cancelled.", "Cannot Cancel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (currentStatus == "Declined") {
-                MessageBox.Show("Declined meetings cannot be cancelled.", "Cannot Cancel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            try {
+                StudentValidation.ValidateCancellation(selectedRow.Cells["status"].Value?.ToString());
+            } catch (ValidationException ex) {
+                MessageBox.Show(ex.Message, "Cancel request", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -235,7 +215,7 @@ namespace DCSSMeetingScheduler.Forms.Student
                         lockCmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
                         using var reader = lockCmd.ExecuteReader();
                         if (!reader.Read() || !reader.GetBoolean("is_active") || reader.GetString("role") != "Student") {
-                            MessageBox.Show("Your account is unavailable or its role has changed.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            MessageBox.Show("Your student account has changed. Sign in again or ask an administrator for help.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
                     }
@@ -260,12 +240,12 @@ namespace DCSSMeetingScheduler.Forms.Student
                 LoadKPI();
                 LoadMeetingRequests();
                 LoadNotifications();
-            } catch (Exception ex) {
-                MessageBox.Show("Error cancelling meeting request: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } catch (Exception) {
+                MessageBox.Show("We could not confirm the cancellation. Refresh your meeting requests to check the status.", "Cancel request", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private void LoadFaculty() {
+        private bool LoadFaculty() {
             string facultyQuery = "SELECT user_id, CONCAT(first_name, ' ', last_name) AS faculty_name FROM users WHERE role = 'Faculty' AND is_active = 1 ORDER BY last_name, first_name, user_id";
             DataTable facultyTable = new DataTable();
 
@@ -282,11 +262,11 @@ namespace DCSSMeetingScheduler.Forms.Student
                 cmbFaculty.ValueMember = "user_id";
                 cmbFaculty.DataSource = facultyTable;
 
-                if (facultyTable.Rows.Count > 0) {
-                    LoadAvailabilityHours();
-                }
-            } catch (Exception ex) {
-                MessageBox.Show("Error loading faculty members: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (facultyTable.Rows.Count == 0) dgvFacultyHours.Rows.Clear();
+                return true;
+            } catch (Exception) {
+                MessageBox.Show("The faculty list could not be loaded. Check your connection and click Refresh on the meeting form.", "Faculty list", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
             }
         }
 
@@ -297,9 +277,15 @@ namespace DCSSMeetingScheduler.Forms.Student
         private void btnRefreshRequests_Click(object? sender, EventArgs e) {
             LoadMeetingRequests();
             LoadKPI();
+            LoadNotifications();
         }
 
         private void btnRefreshHours_Click(object? sender, EventArgs e) {
+            if (cmbFaculty.SelectedItem == null) {
+                if (LoadFaculty() && cmbFaculty.Items.Count == 0)
+                    MessageBox.Show("There are no faculty members to choose from yet. Please check again later.", "Consultation hours", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             LoadAvailabilityHours();
         }
 
@@ -337,9 +323,9 @@ namespace DCSSMeetingScheduler.Forms.Student
                         }
                     }
                 }
-            } catch (MySqlException ex) {
+            } catch (MySqlException) {
                 dgvFacultyHours.Rows.Clear();
-                MessageBox.Show("Unable to load consultation hours: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("The consultation hours could not be loaded. Check your connection and click Refresh.", "Consultation hours", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -400,8 +386,8 @@ namespace DCSSMeetingScheduler.Forms.Student
             }
 
             DataRowView? selectedFaculty = cmbFaculty.SelectedItem as DataRowView;
-            if (selectedFaculty == null) {
-                MessageBox.Show("Please select a faculty member.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (selectedFaculty == null || !int.TryParse(selectedFaculty["user_id"]?.ToString(), out int facultyId) || facultyId <= 0) {
+                MessageBox.Show("Choose a faculty member. If the list is empty, click Refresh to reload it.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cmbFaculty.Focus();
                 return;
             }
@@ -419,19 +405,17 @@ namespace DCSSMeetingScheduler.Forms.Student
             DateTime meetingStart = meetingDate.AddHours(dtpStartTime.Value.Hour).AddMinutes(dtpStartTime.Value.Minute);
             DateTime meetingEnd = meetingDate.AddHours(dtpEndTime.Value.Hour).AddMinutes(dtpEndTime.Value.Minute);
 
-            if (meetingStart <= DateTime.Now) {
-                MessageBox.Show("Please select a future meeting date and start time.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                dtpMeetingDate.Focus();
+            Control timeField = dtpMeetingDate.Value.Date == DateTime.Today ? dtpStartTime : dtpMeetingDate;
+            try {
+                StudentValidation.ValidateStart(meetingStart, DateTime.Now);
+                timeField = dtpEndTime;
+                StudentValidation.ValidateEnd(meetingStart, meetingEnd);
+            } catch (ValidationException ex) {
+                MessageBox.Show(ex.Message, "Check meeting time", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                timeField.Focus();
                 return;
             }
 
-            if (meetingEnd <= meetingStart) {
-                MessageBox.Show("End time must be after start time on the same day.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                dtpEndTime.Focus();
-                return;
-            }
-
-            int facultyId = Convert.ToInt32(selectedFaculty["user_id"]);
             btnSubmitRequest.Enabled = false;
 
             try {
@@ -448,18 +432,14 @@ namespace DCSSMeetingScheduler.Forms.Student
                                     int uid = reader.GetInt32("user_id");
                                     string role = reader.GetString("role");
                                     bool active = reader.GetBoolean("is_active");
-                                    if (!active) {
-                                        transaction.Rollback();
-                                        MessageBox.Show("The selected account is no longer available.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                                        return;
-                                    }
+                                    if (!active) continue;
                                     if (uid == currentUser.UserId && role == "Student") studentOk = true;
                                     if (uid == facultyId && role == "Faculty") facultyOk = true;
                                 }
                             }
                             if (!studentOk || !facultyOk) {
                                 transaction.Rollback();
-                                MessageBox.Show(!facultyOk ? "Select an active faculty member." : "Your account role has changed.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                MessageBox.Show(!studentOk ? "Your student account has changed. Sign in again." : "This faculty member is no longer available. Choose another faculty member.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 return;
                             }
                         }
@@ -503,8 +483,8 @@ namespace DCSSMeetingScheduler.Forms.Student
                         transaction.Commit();
                     }
                 }
-            } catch (MySqlException ex) {
-                MessageBox.Show("Unable to save the meeting request: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } catch (MySqlException) {
+                MessageBox.Show("We could not confirm that your request was saved. Refresh your meeting requests before trying again.", "Meeting request", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             } finally {
                 btnSubmitRequest.Enabled = true;
@@ -518,8 +498,8 @@ namespace DCSSMeetingScheduler.Forms.Student
                 LoadMeetingRequests();
                 LoadNotifications();
                 tabStudent.SelectedIndex = 0;
-            } catch (MySqlException ex) {
-                MessageBox.Show("Your request was saved, but the dashboard could not be refreshed: " + ex.Message, "Refresh Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            } catch (MySqlException) {
+                MessageBox.Show("Your request was saved. Click Refresh on the dashboard to see it.", "Refresh Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -551,13 +531,22 @@ namespace DCSSMeetingScheduler.Forms.Student
             string lastName;
             string idNumber;
             string program;
+            int year;
+            string section;
+            Control field = txtStudentName;
             try {
                 (firstName, lastName) = ValidationUtil.SplitFullName(txtStudentName.Text);
+                field = txtStudentId;
                 idNumber = ValidationUtil.ValidateText(txtStudentId.Text, "ID number", 20, required: false);
+                field = txtStudentProgram;
                 program = ValidationUtil.ValidateText(txtStudentProgram.Text, "Program", 50, required: false);
+                field = cmbYearLevel;
+                year = StudentValidation.ValidateYear(cmbYearLevel.SelectedIndex, cmbYearLevel.Items.Count);
+                field = textBox1;
+                section = StudentValidation.ValidateSection(textBox1.Text);
             } catch (ValidationException ex) {
-                MessageBox.Show(ex.Message, "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtStudentName.Focus();
+                MessageBox.Show(ex.Message, "Check your profile", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                field.Focus();
                 return;
             }
 
@@ -568,7 +557,7 @@ namespace DCSSMeetingScheduler.Forms.Student
                         lockCmd.Parameters.AddWithValue("@userId", currentUser.UserId);
                         using var reader = lockCmd.ExecuteReader();
                         if (!reader.Read() || !reader.GetBoolean("is_active") || reader.GetString("role") != "Student") {
-                            MessageBox.Show("Your account is unavailable or its role has changed.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            MessageBox.Show("Your student account has changed. Sign in again or ask an administrator for help.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
                     }
@@ -591,15 +580,16 @@ namespace DCSSMeetingScheduler.Forms.Student
                 currentUser.IdNumber = idNumber;
                 currentUser.ProgramOrDept = program;
 
+                if (!SaveProfilePreferences(year, section)) return;
                 MessageBox.Show("Profile saved successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            } catch (Exception ex) {
-                MessageBox.Show("Error updating profile: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            } catch (Exception) {
+                MessageBox.Show("We could not confirm your profile changes. Check your connection and try again.", "Student profile", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void btnCancelSettings_Click(object? sender, EventArgs e) {
             LoadStudentProfile();
-            RestoreSettings();
+            RestoreProfilePreferences();
             MessageBox.Show("Changes reverted.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 

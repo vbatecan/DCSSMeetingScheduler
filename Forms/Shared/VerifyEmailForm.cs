@@ -32,14 +32,31 @@ namespace DCSSMeetingScheduler
             lblStatusMessage.Text = message;
         }
 
+        private bool TryReadEmail(out string email)
+        {
+            try
+            {
+                email = ValidationUtil.ValidateEmail(txtEmail.Text);
+                return true;
+            }
+            catch (ValidationException ex)
+            {
+                email = string.Empty;
+                ShowStatus(ex.Message, isError: true);
+                txtEmail.Focus();
+                return false;
+            }
+        }
+
         private void btnVerify_Click(object? sender, EventArgs e)
         {
+            if (!TryReadEmail(out string email))
+                return;
             lblStatusMessage.Text = string.Empty;
             btnVerify.Enabled = false;
             btnResend.Enabled = false;
             try
             {
-                string email = ValidationUtil.ValidateEmail(txtEmail.Text);
                 EmailVerificationUtil.Verify(email, txtCode.Text);
                 VerifiedEmail = email;
                 MessageBox.Show(this, "Your email has been verified! You can now log in.", "Email Verified", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -67,12 +84,13 @@ namespace DCSSMeetingScheduler
 
         private void btnResend_Click(object? sender, EventArgs e)
         {
+            if (!TryReadEmail(out string email))
+                return;
             lblStatusMessage.Text = string.Empty;
             btnVerify.Enabled = false;
             btnResend.Enabled = false;
             try
             {
-                string email = ValidationUtil.ValidateEmail(txtEmail.Text);
                 EmailVerificationUtil.Send(email);
                 ShowStatus("A new verification code has been sent. Check your inbox and spam folder. Only the latest code will work.", isError: false);
                 txtCode.Clear();

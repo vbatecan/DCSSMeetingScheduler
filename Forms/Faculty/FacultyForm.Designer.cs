@@ -798,7 +798,7 @@ namespace DCSSMeetingScheduler.Faculty
             button2.TabIndex = 14;
             button2.Text = "Approve";
             button2.UseVisualStyleBackColor = false;
-            button2.Click += button2_Click_1;
+            button2.Click += button2_Click;
             // 
             // comboBox2
             // 
@@ -1226,7 +1226,7 @@ namespace DCSSMeetingScheduler.Faculty
             textBox1.Name = "textBox1";
             textBox1.Size = new Size(334, 23);
             textBox1.TabIndex = 2;
-            textBox1.Text = "  e.g Room 101, Online etc.";
+            textBox1.PlaceholderText = "Room 101 or online (optional)";
             // 
             // lblLocation
             // 
@@ -1290,7 +1290,6 @@ namespace DCSSMeetingScheduler.Faculty
             comboBox1.DropDownStyle = ComboBoxStyle.DropDownList;
             comboBox1.Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
             comboBox1.FormattingEnabled = true;
-            comboBox1.Items.AddRange(new object[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" });
             comboBox1.Location = new Point(31, 69);
             comboBox1.Margin = new Padding(3, 2, 3, 2);
             comboBox1.Name = "comboBox1";
