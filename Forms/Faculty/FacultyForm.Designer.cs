@@ -26,7 +26,8 @@ namespace DCSSMeetingScheduler.Faculty
         /// Required method for Designer support - do not modify
         /// the contents of this method with the code editor.
         /// </summary>
-        private void InitializeComponent() {
+        private void InitializeComponent()
+        {
             tabFaculty = new TabControl();
             tabHome = new TabPage();
             dataGridView2 = new DataGridView();
@@ -1149,6 +1150,7 @@ namespace DCSSMeetingScheduler.Faculty
             dataGridView1.AllowUserToAddRows = false;
             dataGridView1.AllowUserToDeleteRows = false;
             dataGridView1.AllowUserToResizeRows = false;
+            dataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             dataGridView1.BackgroundColor = Color.WhiteSmoke;
             dataGridView1.BorderStyle = BorderStyle.None;
             dataGridView1.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
@@ -1239,7 +1241,7 @@ namespace DCSSMeetingScheduler.Faculty
             // 
             // dateTimePicker3
             // 
-            dateTimePicker3.CustomFormat = "hh:mm";
+            dateTimePicker3.CustomFormat = "hh:mm tt";
             dateTimePicker3.Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
             dateTimePicker3.Format = DateTimePickerFormat.Custom;
             dateTimePicker3.Location = new Point(31, 185);
@@ -1262,7 +1264,7 @@ namespace DCSSMeetingScheduler.Faculty
             // 
             // dateTimePicker1
             // 
-            dateTimePicker1.CustomFormat = "hh:mm";
+            dateTimePicker1.CustomFormat = "hh:mm tt";
             dateTimePicker1.Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
             dateTimePicker1.Format = DateTimePickerFormat.Custom;
             dateTimePicker1.Location = new Point(31, 124);

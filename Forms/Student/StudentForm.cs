@@ -157,7 +157,7 @@ namespace DCSSMeetingScheduler.Forms.Student
                 return;
             }
 
-            string loadRequestsQuery = "SELECT a.appointment_id, CONCAT(u.first_name, ' ', u.last_name) AS faculty_name, DATE_FORMAT(a.meeting_datetime, '%b %d, %Y') AS meeting_date, DATE_FORMAT(a.meeting_datetime, '%h:%i %p') AS start_time, IFNULL(DATE_FORMAT(a.meeting_end_datetime, '%h:%i %p'), 'N/A') AS end_time, a.status, IFNULL(a.faculty_remarks, '') AS faculty_remarks FROM appointments a INNER JOIN users u ON u.user_id = a.faculty_id WHERE a.student_id = @StudentId ORDER BY a.meeting_datetime DESC";
+            string loadRequestsQuery = "SELECT a.appointment_id, CONCAT(u.first_name, ' ', u.last_name) AS faculty_name, DATE_FORMAT(a.meeting_datetime, '%b %d, %Y') AS meeting_date, DATE_FORMAT(a.meeting_datetime, '%h:%i %p') AS start_time, IFNULL(DATE_FORMAT(a.meeting_end_datetime, '%h:%i %p'), 'N/A') AS end_time, a.purpose, a.status, IFNULL(a.faculty_remarks, '') AS faculty_remarks FROM appointments a INNER JOIN users u ON u.user_id = a.faculty_id WHERE a.student_id = @StudentId ORDER BY a.meeting_datetime DESC";
 
             dgvMyRequests.AutoGenerateColumns = false;
             request_id.DataPropertyName = "appointment_id";
@@ -165,6 +165,7 @@ namespace DCSSMeetingScheduler.Forms.Student
             meeting_date.DataPropertyName = "meeting_date";
             start_time.DataPropertyName = "start_time";
             end_time.DataPropertyName = "end_time";
+            purpose.DataPropertyName = "purpose";
             status.DataPropertyName = "status";
             faculty_remarks.DataPropertyName = "faculty_remarks";
 
@@ -228,13 +229,31 @@ namespace DCSSMeetingScheduler.Forms.Student
             }
 
             try {
-                using (MySqlConnection conn = Connection.GetConnection()) {
-                    string cancelQuery = "UPDATE appointments SET status = 'Cancelled' WHERE appointment_id = @appointmentId AND student_id = @studentId";
-                    using (MySqlCommand cmd = new MySqlCommand(cancelQuery, conn)) {
+                using (MySqlConnection conn = Connection.GetConnection())
+                using (MySqlTransaction tx = conn.BeginTransaction()) {
+                    using (var lockCmd = new MySqlCommand("SELECT role, is_active FROM users WHERE user_id = @StudentId FOR UPDATE", conn, tx)) {
+                        lockCmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
+                        using var reader = lockCmd.ExecuteReader();
+                        if (!reader.Read() || !reader.GetBoolean("is_active") || reader.GetString("role") != "Student") {
+                            MessageBox.Show("Your account is unavailable or its role has changed.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+
+                    string cancelQuery = "UPDATE appointments SET status = 'Cancelled', is_faculty_notified = 0 WHERE appointment_id = @appointmentId AND student_id = @studentId AND status IN ('Pending', 'Approved') AND meeting_datetime > NOW()";
+                    using (MySqlCommand cmd = new MySqlCommand(cancelQuery, conn, tx)) {
                         cmd.Parameters.AddWithValue("@appointmentId", appointmentId);
                         cmd.Parameters.AddWithValue("@studentId", currentUser.UserId);
-                        cmd.ExecuteNonQuery();
+                        if (cmd.ExecuteNonQuery() != 1) {
+                            tx.Rollback();
+                            MessageBox.Show("This request cannot be cancelled. It may have changed, already started, or be unavailable.", "Cannot Cancel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            LoadKPI();
+                            LoadMeetingRequests();
+                            return;
+                        }
                     }
+
+                    tx.Commit();
                 }
 
                 MessageBox.Show("Meeting request cancelled successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -387,9 +406,11 @@ namespace DCSSMeetingScheduler.Forms.Student
                 return;
             }
 
-            string purpose = txtPurposeOfTheMeeting.Text.Trim();
-            if (purpose.Length == 0 || purpose.Length > 255) {
-                MessageBox.Show("Please enter a meeting purpose of 1 to 255 characters.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            string purpose;
+            try {
+                purpose = ValidationUtil.ValidateText(txtPurposeOfTheMeeting.Text, "Consultation purpose", 255, required: true);
+            } catch (ValidationException ex) {
+                MessageBox.Show(ex.Message, "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 txtPurposeOfTheMeeting.Focus();
                 return;
             }
@@ -416,13 +437,30 @@ namespace DCSSMeetingScheduler.Forms.Student
             try {
                 using (MySqlConnection conn = Connection.GetConnection()) {
                     using (MySqlTransaction transaction = conn.BeginTransaction()) {
-                        string lockQuery = "SELECT user_id FROM users WHERE user_id IN (@StudentId, @FacultyId) ORDER BY user_id FOR UPDATE";
+                        string lockQuery = "SELECT user_id, role, is_active FROM users WHERE user_id IN (@StudentId, @FacultyId) ORDER BY user_id FOR UPDATE";
                         using (MySqlCommand cmd = new MySqlCommand(lockQuery, conn, transaction)) {
                             cmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
                             cmd.Parameters.AddWithValue("@FacultyId", facultyId);
+                            bool studentOk = false;
+                            bool facultyOk = false;
                             using (MySqlDataReader reader = cmd.ExecuteReader()) {
                                 while (reader.Read()) {
+                                    int uid = reader.GetInt32("user_id");
+                                    string role = reader.GetString("role");
+                                    bool active = reader.GetBoolean("is_active");
+                                    if (!active) {
+                                        transaction.Rollback();
+                                        MessageBox.Show("The selected account is no longer available.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                        return;
+                                    }
+                                    if (uid == currentUser.UserId && role == "Student") studentOk = true;
+                                    if (uid == facultyId && role == "Faculty") facultyOk = true;
                                 }
+                            }
+                            if (!studentOk || !facultyOk) {
+                                transaction.Rollback();
+                                MessageBox.Show(!facultyOk ? "Select an active faculty member." : "Your account role has changed.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                return;
                             }
                         }
 
@@ -433,19 +471,21 @@ namespace DCSSMeetingScheduler.Forms.Student
                             cmd.Parameters.AddWithValue("@StartTime", meetingStart.TimeOfDay);
                             cmd.Parameters.AddWithValue("@EndTime", meetingEnd.TimeOfDay);
                             if (Convert.ToInt64(cmd.ExecuteScalar()) == 0) {
-                                MessageBox.Show("Select a time range within the faculty member's consultation hours.", "Unavailable Time", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                transaction.Rollback();
+                                MessageBox.Show("Choose a meeting entirely within the faculty member's available hours for that day.", "Unavailable Time", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 return;
                             }
                         }
 
-                        string conflictQuery = "SELECT COUNT(*) FROM appointments WHERE (faculty_id = @FacultyId OR student_id = @StudentId) AND status IN ('Pending', 'Approved') AND meeting_datetime < @MeetingEnd AND (meeting_end_datetime > @MeetingStart OR (meeting_end_datetime IS NULL AND meeting_datetime >= @MeetingStart))";
+                        string conflictQuery = "SELECT COUNT(*) FROM appointments WHERE (faculty_id = @FacultyId OR student_id = @StudentId) AND status IN ('Pending', 'Approved') AND meeting_datetime < @MeetingEnd AND COALESCE(meeting_end_datetime, DATE_ADD(meeting_datetime, INTERVAL 30 MINUTE)) > @MeetingStart";
                         using (MySqlCommand cmd = new MySqlCommand(conflictQuery, conn, transaction)) {
                             cmd.Parameters.AddWithValue("@FacultyId", facultyId);
                             cmd.Parameters.AddWithValue("@StudentId", currentUser.UserId);
                             cmd.Parameters.AddWithValue("@MeetingStart", meetingStart);
                             cmd.Parameters.AddWithValue("@MeetingEnd", meetingEnd);
                             if (Convert.ToInt64(cmd.ExecuteScalar()) > 0) {
-                                MessageBox.Show("You or the faculty member already have a pending or approved meeting during this time.", "Scheduling Conflict", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                transaction.Rollback();
+                                MessageBox.Show("This time conflicts with an existing request for you or the faculty member. Choose another time.", "Scheduling Conflict", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                                 return;
                             }
                         }
@@ -507,48 +547,43 @@ namespace DCSSMeetingScheduler.Forms.Student
                 return;
             }
 
-            string fullName = txtStudentName.Text.Trim();
-            string idNumber = txtStudentId.Text.Trim();
-            string program = txtStudentProgram.Text.Trim();
-
-            if (string.IsNullOrWhiteSpace(fullName)) {
-                MessageBox.Show("Please enter your name.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            string firstName;
+            string lastName;
+            string idNumber;
+            string program;
+            try {
+                (firstName, lastName) = ValidationUtil.SplitFullName(txtStudentName.Text);
+                idNumber = ValidationUtil.ValidateText(txtStudentId.Text, "ID number", 20, required: false);
+                program = ValidationUtil.ValidateText(txtStudentProgram.Text, "Program", 50, required: false);
+            } catch (ValidationException ex) {
+                MessageBox.Show(ex.Message, "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 txtStudentName.Focus();
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(idNumber)) {
-                MessageBox.Show("Please enter your student ID.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtStudentId.Focus();
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(program)) {
-                MessageBox.Show("Please enter your program or course.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtStudentProgram.Focus();
-                return;
-            }
-
-            string firstName = fullName;
-            string lastName = "";
-
-            int spaceIndex = fullName.IndexOf(' ');
-            if (spaceIndex > 0) {
-                firstName = fullName.Substring(0, spaceIndex);
-                lastName = fullName.Substring(spaceIndex + 1).Trim();
-            }
-
             try {
-                using (MySqlConnection conn = Connection.GetConnection()) {
+                using (MySqlConnection conn = Connection.GetConnection())
+                using (MySqlTransaction tx = conn.BeginTransaction()) {
+                    using (var lockCmd = new MySqlCommand("SELECT role, is_active FROM users WHERE user_id = @userId FOR UPDATE", conn, tx)) {
+                        lockCmd.Parameters.AddWithValue("@userId", currentUser.UserId);
+                        using var reader = lockCmd.ExecuteReader();
+                        if (!reader.Read() || !reader.GetBoolean("is_active") || reader.GetString("role") != "Student") {
+                            MessageBox.Show("Your account is unavailable or its role has changed.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+
                     string updateQuery = "UPDATE users SET first_name = @firstName, last_name = @lastName, id_number = @idNumber, program_or_dept = @program WHERE user_id = @userId";
-                    using (MySqlCommand cmd = new MySqlCommand(updateQuery, conn)) {
+                    using (MySqlCommand cmd = new MySqlCommand(updateQuery, conn, tx)) {
                         cmd.Parameters.AddWithValue("@firstName", firstName);
                         cmd.Parameters.AddWithValue("@lastName", lastName);
-                        cmd.Parameters.AddWithValue("@idNumber", idNumber);
-                        cmd.Parameters.AddWithValue("@program", program);
+                        cmd.Parameters.AddWithValue("@idNumber", string.IsNullOrEmpty(idNumber) ? (object)DBNull.Value : idNumber);
+                        cmd.Parameters.AddWithValue("@program", string.IsNullOrEmpty(program) ? (object)DBNull.Value : program);
                         cmd.Parameters.AddWithValue("@userId", currentUser.UserId);
                         cmd.ExecuteNonQuery();
                     }
+
+                    tx.Commit();
                 }
 
                 currentUser.FirstName = firstName;
@@ -556,7 +591,7 @@ namespace DCSSMeetingScheduler.Forms.Student
                 currentUser.IdNumber = idNumber;
                 currentUser.ProgramOrDept = program;
 
-                MessageBox.Show("Profile updated successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Profile saved successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
             } catch (Exception ex) {
                 MessageBox.Show("Error updating profile: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }

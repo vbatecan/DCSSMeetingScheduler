@@ -27,6 +27,13 @@ namespace DCSSMeetingScheduler.Faculty
 
         private void Faculty_Load(object sender, EventArgs e)
         {
+            if (loggedInUser == null)
+            {
+                MessageBox.Show("A faculty account is required to open this dashboard.", "Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Close();
+                return;
+            }
+
             LoadFacultyProfile();
             LoadApplicationInfo();
             InitializePreferences();
@@ -204,37 +211,14 @@ namespace DCSSMeetingScheduler.Faculty
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                MessageBox.Show("Error loading pending request notifications: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void LoadFacultyProfile()
         {
-            if (loggedInUser == null)
-            {
-                try
-                {
-                    using (MySqlConnection conn = Connection.GetConnection())
-                    {
-                        string query = "SELECT * FROM users WHERE role = 'Faculty' LIMIT 1";
-                        using (MySqlCommand cmd = new MySqlCommand(query, conn))
-                        {
-                            using (MySqlDataReader reader = cmd.ExecuteReader())
-                            {
-                                if (reader.Read())
-                                {
-                                    loggedInUser = User.FromReader(reader);
-                                }
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                }
-            }
-
             if (loggedInUser != null)
             {
                 txtFacultyName.Text = loggedInUser.FirstName + " " + loggedInUser.LastName;
@@ -325,9 +309,9 @@ namespace DCSSMeetingScheduler.Faculty
 
         private void btnChangePassword_Click(object sender, EventArgs e)
         {
-            string currentPassword = txtCurrentPassword.Text.Trim();
-            string newPassword = txtNewPassword.Text.Trim();
-            string confirmPassword = txtConfirmPassword.Text.Trim();
+            string currentPassword = txtCurrentPassword.Text;
+            string newPassword = txtNewPassword.Text;
+            string confirmPassword = txtConfirmPassword.Text;
 
             if (string.IsNullOrWhiteSpace(currentPassword) ||
                 string.IsNullOrWhiteSpace(newPassword) ||
@@ -483,6 +467,7 @@ namespace DCSSMeetingScheduler.Faculty
             comboBox2.Items.Add("Approved");
             comboBox2.Items.Add("Declined");
             comboBox2.Items.Add("Completed");
+            comboBox2.Items.Add("Cancelled");
             comboBox2.SelectedIndex = 0;
 
             button2.Click += button2_Click;
@@ -620,8 +605,9 @@ namespace DCSSMeetingScheduler.Faculty
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                MessageBox.Show("Error loading dashboard counts: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -647,15 +633,26 @@ namespace DCSSMeetingScheduler.Faculty
 
             try
             {
+                string expectedStatus = status == "Completed" ? "Approved" : "Pending";
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
-                    string query = "UPDATE appointments SET status = @status, is_student_notified = 0 WHERE appointment_id = @id AND faculty_id = @facultyId";
+                    string query = "UPDATE appointments SET status = @status, is_student_notified = 0 " +
+                                   "WHERE appointment_id = @id AND faculty_id = @facultyId AND status = @expectedStatus " +
+                                   "AND (@status <> 'Approved' OR meeting_datetime > NOW()) " +
+                                   "AND (@status <> 'Completed' OR COALESCE(meeting_end_datetime, DATE_ADD(meeting_datetime, INTERVAL 30 MINUTE)) <= NOW())";
                     using (MySqlCommand cmd = new MySqlCommand(query, conn))
                     {
                         cmd.Parameters.AddWithValue("@status", status);
                         cmd.Parameters.AddWithValue("@id", appointmentId);
                         cmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
-                        cmd.ExecuteNonQuery();
+                        cmd.Parameters.AddWithValue("@expectedStatus", expectedStatus);
+                        if (cmd.ExecuteNonQuery() != 1)
+                        {
+                            MessageBox.Show("This request may have changed, started, or not yet ended. Refresh the list before trying again.", "Request Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            LoadRequests();
+                            LoadHomePage();
+                            return;
+                        }
                     }
                 }
 
@@ -829,6 +826,24 @@ namespace DCSSMeetingScheduler.Faculty
             {
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
+                    const string overlapQuery = "SELECT COUNT(*) FROM faculty_availability " +
+                                                "WHERE faculty_id = @facultyId AND days = @days " +
+                                                "AND availability_id <> @availabilityId " +
+                                                "AND start_time < @endTime AND end_time > @startTime";
+                    using (MySqlCommand overlapCmd = new MySqlCommand(overlapQuery, conn))
+                    {
+                        overlapCmd.Parameters.AddWithValue("@facultyId", loggedInUser.UserId);
+                        overlapCmd.Parameters.AddWithValue("@days", day);
+                        overlapCmd.Parameters.AddWithValue("@availabilityId", selectedAvailabilityId);
+                        overlapCmd.Parameters.AddWithValue("@startTime", startTime.ToString(@"hh\:mm\:ss"));
+                        overlapCmd.Parameters.AddWithValue("@endTime", endTime.ToString(@"hh\:mm\:ss"));
+                        if (Convert.ToInt32(overlapCmd.ExecuteScalar()) > 0)
+                        {
+                            MessageBox.Show("These consultation hours overlap another availability slot. Edit that slot or choose a different time.", "Overlapping Hours", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+
                     if (selectedAvailabilityId == -1)
                     {
                         string insertQuery = "INSERT INTO faculty_availability (faculty_id, days, start_time, end_time, location) " +
