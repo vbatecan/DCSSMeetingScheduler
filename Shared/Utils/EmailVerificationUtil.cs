@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using MySqlConnector;
@@ -8,43 +7,6 @@ namespace DCSSMeetingScheduler.Shared
 {
     public static class EmailVerificationUtil
     {
-        public static void EnsureSchema(MySqlConnection conn)
-        {
-            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var cmd = new MySqlCommand("SHOW COLUMNS FROM users", conn))
-            using (var reader = cmd.ExecuteReader())
-            {
-                while (reader.Read())
-                {
-                    existing.Add(reader.GetString(0));
-                }
-            }
-
-            var columns = new Dictionary<string, string>
-            {
-                ["email_verified_at"] = "DATETIME NULL DEFAULT CURRENT_TIMESTAMP",
-                ["verification_code_hash"] = "CHAR(64) NULL DEFAULT NULL",
-                ["verification_expires_at"] = "DATETIME NULL DEFAULT NULL",
-                ["verification_attempts"] = "TINYINT UNSIGNED NOT NULL DEFAULT 0",
-                ["verification_sent_at"] = "DATETIME NULL DEFAULT NULL",
-            };
-
-            var alters = new List<string>();
-            foreach (var (name, def) in columns)
-            {
-                if (!existing.Contains(name))
-                {
-                    alters.Add($"ADD COLUMN `{name}` {def}");
-                }
-            }
-
-            if (alters.Count > 0)
-            {
-                using var alterCmd = new MySqlCommand("ALTER TABLE users " + string.Join(", ", alters), conn);
-                alterCmd.ExecuteNonQuery();
-            }
-        }
-
         public static void Send(string rawEmail)
         {
             string email = ValidationUtil.ValidateEmail(rawEmail);
@@ -54,7 +16,6 @@ namespace DCSSMeetingScheduler.Shared
 
             using (var conn = Connection.GetConnection())
             {
-                EnsureSchema(conn);
                 using var tx = conn.BeginTransaction();
                 try
                 {
@@ -125,7 +86,6 @@ namespace DCSSMeetingScheduler.Shared
             string code = ValidationUtil.ValidateVerificationCode(rawCode);
 
             using var conn = Connection.GetConnection();
-            EnsureSchema(conn);
             using var tx = conn.BeginTransaction();
             try
             {

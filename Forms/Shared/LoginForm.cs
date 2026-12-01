@@ -51,7 +51,6 @@ namespace DCSSMeetingScheduler
             try
             {
                 using var conn = Connection.GetConnection();
-                EmailVerificationUtil.EnsureSchema(conn);
                 using var cmd = new MySqlCommand("SELECT * FROM users WHERE ue_email = @email AND user_password = @password", conn);
                 cmd.Parameters.AddWithValue("@email", email);
                 cmd.Parameters.AddWithValue("@password", txtPassword.Text);

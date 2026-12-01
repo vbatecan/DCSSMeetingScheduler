@@ -59,7 +59,6 @@ namespace DCSSMeetingScheduler
             {
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
-                    EmailVerificationUtil.EnsureSchema(conn);
                     string checkQuery = "SELECT COUNT(*) FROM users WHERE ue_email = @email";
                     using (MySqlCommand checkCmd = new MySqlCommand(checkQuery, conn))
                     {
