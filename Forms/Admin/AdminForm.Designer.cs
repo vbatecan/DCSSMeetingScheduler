@@ -57,7 +57,11 @@ namespace DCSSMeetingScheduler.Admin {
             btnRefreshUsers = new Button();
             txtSearchName = new TextBox();
             label2 = new Label();
-            dgvUsers = new DataGridView();
+            tabUserRoleTabs = new TabControl();
+            tabFaculty = new TabPage();
+            tabStudents = new TabPage();
+            dgvFaculty = new DataGridView();
+            dgvStudents = new DataGridView();
             panel1 = new Panel();
             lblGreeting = new Label();
             btnLogout = new Button();
@@ -70,7 +74,11 @@ namespace DCSSMeetingScheduler.Admin {
             pnlPendingRequests.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)dgvAppointments).BeginInit();
             tabUsers.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)dgvUsers).BeginInit();
+            tabUserRoleTabs.SuspendLayout();
+            tabFaculty.SuspendLayout();
+            tabStudents.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)dgvFaculty).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)dgvStudents).BeginInit();
             panel1.SuspendLayout();
             SuspendLayout();
             // 
@@ -394,7 +402,7 @@ namespace DCSSMeetingScheduler.Admin {
             btnRefreshUsers.Click += btnSearch_Click;
             tabUsers.Controls.Add(txtSearchName);
             tabUsers.Controls.Add(label2);
-            tabUsers.Controls.Add(dgvUsers);
+            tabUsers.Controls.Add(tabUserRoleTabs);
             tabUsers.Font = new Font("Microsoft Sans Serif", 12.25F);
             tabUsers.Location = new Point(4, 22);
             tabUsers.Name = "tabUsers";
@@ -475,20 +483,70 @@ namespace DCSSMeetingScheduler.Admin {
             label2.TabIndex = 1;
             label2.Text = "Search by name:";
             // 
-            // dgvUsers
+            // tabUserRoleTabs
             // 
-            dgvUsers.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            dgvUsers.BackgroundColor = SystemColors.Control;
-            dgvUsers.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
-            dgvUsers.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvUsers.Location = new Point(11, 37);
-            dgvUsers.MultiSelect = false;
-            dgvUsers.Name = "dgvUsers";
-            dgvUsers.ReadOnly = true;
-            dgvUsers.RowHeadersWidth = 51;
-            dgvUsers.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            dgvUsers.Size = new Size(1210, 534);
-            dgvUsers.TabIndex = 0;
+            tabUserRoleTabs.Controls.Add(tabFaculty);
+            tabUserRoleTabs.Controls.Add(tabStudents);
+            tabUserRoleTabs.Location = new Point(11, 37);
+            tabUserRoleTabs.Name = "tabUserRoleTabs";
+            tabUserRoleTabs.SelectedIndex = 0;
+            tabUserRoleTabs.Size = new Size(1210, 534);
+            tabUserRoleTabs.TabIndex = 9;
+            // 
+            // tabFaculty
+            // 
+            tabFaculty.Controls.Add(dgvFaculty);
+            tabFaculty.Location = new Point(4, 22);
+            tabFaculty.Name = "tabFaculty";
+            tabFaculty.Padding = new Padding(3);
+            tabFaculty.Size = new Size(1202, 508);
+            tabFaculty.TabIndex = 0;
+            tabFaculty.Text = "Faculty";
+            tabFaculty.UseVisualStyleBackColor = true;
+            // 
+            // dgvFaculty
+            // 
+            dgvFaculty.AllowUserToAddRows = false;
+            dgvFaculty.AllowUserToDeleteRows = false;
+            dgvFaculty.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            dgvFaculty.BackgroundColor = SystemColors.Control;
+            dgvFaculty.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+            dgvFaculty.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            dgvFaculty.Dock = DockStyle.Fill;
+            dgvFaculty.MultiSelect = false;
+            dgvFaculty.Name = "dgvFaculty";
+            dgvFaculty.ReadOnly = true;
+            dgvFaculty.RowHeadersWidth = 51;
+            dgvFaculty.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dgvFaculty.TabIndex = 0;
+            dgvFaculty.CellContentClick += dgvFaculty_CellContentClick;
+            // 
+            // tabStudents
+            // 
+            tabStudents.Controls.Add(dgvStudents);
+            tabStudents.Location = new Point(4, 22);
+            tabStudents.Name = "tabStudents";
+            tabStudents.Padding = new Padding(3);
+            tabStudents.Size = new Size(1202, 508);
+            tabStudents.TabIndex = 1;
+            tabStudents.Text = "Students";
+            tabStudents.UseVisualStyleBackColor = true;
+            // 
+            // dgvStudents
+            // 
+            dgvStudents.AllowUserToAddRows = false;
+            dgvStudents.AllowUserToDeleteRows = false;
+            dgvStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            dgvStudents.BackgroundColor = SystemColors.Control;
+            dgvStudents.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+            dgvStudents.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            dgvStudents.Dock = DockStyle.Fill;
+            dgvStudents.MultiSelect = false;
+            dgvStudents.Name = "dgvStudents";
+            dgvStudents.ReadOnly = true;
+            dgvStudents.RowHeadersWidth = 51;
+            dgvStudents.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            dgvStudents.TabIndex = 0;
             // 
             // panel1
             // 
@@ -563,7 +621,11 @@ namespace DCSSMeetingScheduler.Admin {
             ((System.ComponentModel.ISupportInitialize)dgvAppointments).EndInit();
             tabUsers.ResumeLayout(false);
             tabUsers.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)dgvUsers).EndInit();
+            tabUserRoleTabs.ResumeLayout(false);
+            tabFaculty.ResumeLayout(false);
+            tabStudents.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)dgvFaculty).EndInit();
+            ((System.ComponentModel.ISupportInitialize)dgvStudents).EndInit();
             panel1.ResumeLayout(false);
             panel1.PerformLayout();
             ResumeLayout(false);
@@ -605,7 +667,11 @@ namespace DCSSMeetingScheduler.Admin {
         private Button btnRefreshUsers;
         private TextBox txtSearchName;
         private Label label2;
-        private DataGridView dgvUsers;
+        private TabControl tabUserRoleTabs;
+        private TabPage tabFaculty;
+        private TabPage tabStudents;
+        private DataGridView dgvFaculty;
+        private DataGridView dgvStudents;
         private Button btnDelete;
         private Button btnUpdate;
         private Button btnSave;

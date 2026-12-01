@@ -217,32 +217,148 @@ namespace DCSSMeetingScheduler.Admin {
             {
                 using (MySqlConnection conn = Connection.GetConnection())
                 {
-                    string query = "SELECT user_id, ue_email, first_name, last_name, role, id_number, program_or_dept, is_active, must_change_password, created_at FROM users";
-                    if (!string.IsNullOrWhiteSpace(searchKeyword))
+                    DataTable faculty = LoadUsersByRole(conn, "Faculty", searchKeyword);
+                    faculty.Columns.Add("ApproveAction", typeof(string));
+                    faculty.Columns.Add("DeclineAction", typeof(string));
+                    foreach (DataRow row in faculty.Rows)
                     {
-                        query = "SELECT user_id, ue_email, first_name, last_name, role, id_number, program_or_dept, is_active, must_change_password, created_at FROM users " +
-                                "WHERE first_name LIKE @search OR last_name LIKE @search OR CONCAT(first_name, ' ', last_name) LIKE @search OR ue_email LIKE @search OR id_number LIKE @search";
+                        bool isActive = Convert.ToBoolean(row["is_active"]);
+                        row["ApproveAction"] = isActive ? string.Empty : "Approve";
+                        row["DeclineAction"] = isActive ? string.Empty : "Decline";
                     }
 
-                    using (MySqlCommand cmd = new MySqlCommand(query, conn))
-                    {
-                        if (!string.IsNullOrWhiteSpace(searchKeyword))
-                        {
-                            cmd.Parameters.AddWithValue("@search", "%" + searchKeyword.Trim() + "%");
-                        }
-
-                        using (MySqlDataAdapter da = new MySqlDataAdapter(cmd))
-                        {
-                            DataTable dt = new DataTable();
-                            da.Fill(dt);
-                            dgvUsers.DataSource = dt;
-                        }
-                    }
+                    dgvFaculty.DataSource = faculty;
+                    AddFacultyActionColumns();
+                    dgvStudents.DataSource = LoadUsersByRole(conn, "Student", searchKeyword);
                 }
             }
             catch (Exception)
             {
                 MessageBox.Show("We couldn't load the accounts. Check your connection and click Refresh.", "User list unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private static DataTable LoadUsersByRole(MySqlConnection conn, string role, string searchKeyword)
+        {
+            string query = "SELECT user_id, ue_email, first_name, last_name, role, id_number, program_or_dept, is_active, must_change_password, created_at " +
+                           "FROM users WHERE role = @role";
+            if (!string.IsNullOrWhiteSpace(searchKeyword))
+            {
+                query += " AND (first_name LIKE @search OR last_name LIKE @search OR CONCAT(first_name, ' ', last_name) LIKE @search OR ue_email LIKE @search OR id_number LIKE @search)";
+            }
+
+            using (MySqlCommand cmd = new MySqlCommand(query, conn))
+            {
+                cmd.Parameters.AddWithValue("@role", role);
+                if (!string.IsNullOrWhiteSpace(searchKeyword))
+                {
+                    cmd.Parameters.AddWithValue("@search", "%" + searchKeyword.Trim() + "%");
+                }
+
+                using (MySqlDataAdapter da = new MySqlDataAdapter(cmd))
+                {
+                    DataTable dt = new DataTable();
+                    da.Fill(dt);
+                    return dt;
+                }
+            }
+        }
+
+        private void AddFacultyActionColumns()
+        {
+            if (dgvFaculty.Columns.Contains("ApproveAction"))
+                dgvFaculty.Columns.Remove("ApproveAction");
+            if (dgvFaculty.Columns.Contains("DeclineAction"))
+                dgvFaculty.Columns.Remove("DeclineAction");
+
+            if (!dgvFaculty.Columns.Contains("Approve"))
+            {
+                dgvFaculty.Columns.Add(new DataGridViewButtonColumn
+                {
+                    Name = "Approve",
+                    HeaderText = "Approve",
+                    DataPropertyName = "ApproveAction",
+                    UseColumnTextForButtonValue = false,
+                    FlatStyle = FlatStyle.Flat,
+                    AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells
+                });
+            }
+            if (!dgvFaculty.Columns.Contains("Decline"))
+            {
+                dgvFaculty.Columns.Add(new DataGridViewButtonColumn
+                {
+                    Name = "Decline",
+                    HeaderText = "Decline",
+                    DataPropertyName = "DeclineAction",
+                    UseColumnTextForButtonValue = false,
+                    FlatStyle = FlatStyle.Flat,
+                    AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells
+                });
+            }
+        }
+
+        private void dgvFaculty_CellContentClick(object? sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 ||
+                (dgvFaculty.Columns[e.ColumnIndex].Name != "Approve" &&
+                                   dgvFaculty.Columns[e.ColumnIndex].Name != "Decline"))
+                return;
+
+            DataGridViewRow row = dgvFaculty.Rows[e.RowIndex];
+            if (!AdminValidation.TryGetUserId(row.Cells["user_id"].Value, out int userId) ||
+                Convert.ToBoolean(row.Cells["is_active"].Value))
+                return;
+
+            bool approve = dgvFaculty.Columns[e.ColumnIndex].Name == "Approve";
+            if (!approve &&
+                MessageBox.Show(this,
+                    $"Permanently delete the pending faculty registration for {Convert.ToString(row.Cells["ue_email"].Value)}?",
+                    "Decline faculty registration", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                bool changed;
+                using (MySqlConnection conn = Connection.GetConnection())
+                {
+                    if (approve)
+                    {
+                        using MySqlCommand cmd = new MySqlCommand(
+                            "UPDATE users SET is_active = 1 WHERE user_id = @id AND role = 'Faculty' AND is_active = 0", conn);
+                        cmd.Parameters.AddWithValue("@id", userId);
+                        changed = cmd.ExecuteNonQuery() == 1;
+                    }
+                    else
+                    {
+                        changed = DeletePendingFacultyRegistration(conn, userId);
+                    }
+                }
+
+                if (!changed)
+                {
+                    MessageBox.Show(this, "This registration is no longer pending. Refresh the list and try again.",
+                        "Registration updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    LoadUsers();
+                    return;
+                }
+
+                MessageBox.Show(this,
+                    approve ? "The faculty account has been approved and activated." : "The faculty registration was declined and deleted.",
+                    approve ? "Faculty approved" : "Registration declined",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                LoadDashboardStatistics();
+                LoadUsers();
+            }
+            catch (MySqlException ex) when (ex.Number == 1451)
+            {
+                MessageBox.Show(this, "A record still links to this registration, so it could not be deleted.",
+                    "Registration could not be declined", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (MySqlException)
+            {
+                MessageBox.Show(this, "We couldn't update this faculty registration. Check your connection and refresh the list.",
+                    "Faculty registration unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -289,7 +405,8 @@ namespace DCSSMeetingScheduler.Admin {
             if (!TryGetSelectedUser("delete", out int userId))
                 return;
 
-            string email = Convert.ToString(dgvUsers.SelectedRows[0].Cells["ue_email"].Value) ?? "";
+            DataGridView usersGrid = GetSelectedUsersGrid();
+            string email = Convert.ToString(usersGrid.SelectedRows[0].Cells["ue_email"].Value) ?? "";
             string warning = $"Permanently delete {email}, their consultation hours, and all meeting requests and appointments involving them? This cannot be undone.";
             if (MessageBox.Show(this, warning, "Delete account", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -349,16 +466,52 @@ namespace DCSSMeetingScheduler.Admin {
             return true;
         }
 
+        private static bool DeletePendingFacultyRegistration(MySqlConnection conn, int userId)
+        {
+            using var transaction = conn.BeginTransaction();
+            using var lockAccount = new MySqlCommand(
+                "SELECT user_id FROM users WHERE user_id = @id AND role = 'Faculty' AND is_active = 0 FOR UPDATE",
+                conn, transaction);
+            lockAccount.Parameters.AddWithValue("@id", userId);
+            if (lockAccount.ExecuteScalar() == null)
+                return false;
+
+            using var appointments = new MySqlCommand(
+                "DELETE FROM appointments WHERE student_id = @id OR faculty_id = @id", conn, transaction);
+            appointments.Parameters.AddWithValue("@id", userId);
+            appointments.ExecuteNonQuery();
+
+            using var availability = new MySqlCommand(
+                "DELETE FROM faculty_availability WHERE faculty_id = @id", conn, transaction);
+            availability.Parameters.AddWithValue("@id", userId);
+            availability.ExecuteNonQuery();
+
+            using var account = new MySqlCommand(
+                "DELETE FROM users WHERE user_id = @id AND role = 'Faculty' AND is_active = 0", conn, transaction);
+            account.Parameters.AddWithValue("@id", userId);
+            if (account.ExecuteNonQuery() != 1)
+                return false;
+
+            transaction.Commit();
+            return true;
+        }
+
         private bool TryGetSelectedUser(string action, out int userId)
         {
+            DataGridView usersGrid = GetSelectedUsersGrid();
             userId = 0;
-            if (dgvUsers.SelectedRows.Count == 1 && dgvUsers.Columns.Contains("user_id") &&
-                AdminValidation.TryGetUserId(dgvUsers.SelectedRows[0].Cells["user_id"].Value, out userId))
+            if (usersGrid.SelectedRows.Count == 1 && usersGrid.Columns.Contains("user_id") &&
+                AdminValidation.TryGetUserId(usersGrid.SelectedRows[0].Cells["user_id"].Value, out userId))
                 return true;
 
             MessageBox.Show($"Select the account you want to {action} in the user list.", "Choose an account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            dgvUsers.Focus();
+            usersGrid.Focus();
             return false;
+        }
+
+        private DataGridView GetSelectedUsersGrid()
+        {
+            return tabUserRoleTabs.SelectedTab == tabStudents ? dgvStudents : dgvFaculty;
         }
 
         private void btnUpdate_Click(object sender, EventArgs e)
